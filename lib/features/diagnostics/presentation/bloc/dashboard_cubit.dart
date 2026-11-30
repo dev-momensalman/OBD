@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ai_scenario.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ble_discovered_device.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/connection_status.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
 import 'package:obd_vision/features/diagnostics/domain/repositories/i_obd_repository.dart';
@@ -87,6 +90,24 @@ class DashboardCubit extends Cubit<DashboardState> {
           return false;
         }(),
     };
+  }
+
+  String get activeSimulationScenarioKey =>
+      _obdRepository.activeSimulationScenarioKey;
+
+  List<AiScenario> get availableSimulationScenarios =>
+      _obdRepository.availableSimulationScenarios;
+
+  void setSimulationScenario(String key) {
+    _obdRepository.setSimulationScenario(key);
+  }
+
+  Future<Result<List<BleDiscoveredDevice>, Failure>> scanForBleAdapters() =>
+      _obdRepository.scanForBleAdapters();
+
+  Future<bool> connectToBleDevice(String deviceId) {
+    _obdRepository.setPreferredBleDeviceId(deviceId);
+    return toggleConnectionMode(usePhysicalBle: true);
   }
 
   void clearSession() {

@@ -7,6 +7,8 @@ import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/diagnostics/data/datasources/mock_obd_datasource.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ai_scenario.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ble_discovered_device.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/connection_status.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
@@ -69,6 +71,22 @@ class _FakeObdRepository implements IObdRepository {
     required bool usePhysicalBle,
   }) async =>
       const Success(null);
+
+  @override
+  Future<Result<List<BleDiscoveredDevice>, Failure>> scanForBleAdapters() async =>
+      const Success([]);
+
+  @override
+  void setPreferredBleDeviceId(String deviceId) {}
+
+  @override
+  String get activeSimulationScenarioKey => AiScenario.defaultKey;
+
+  @override
+  List<AiScenario> get availableSimulationScenarios => const [];
+
+  @override
+  void setSimulationScenario(String key) {}
 }
 
 void main() {

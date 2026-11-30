@@ -3,24 +3,14 @@ import 'dart:convert';
 import 'dart:developer' as dev;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:obd_vision/core/constants/obd_constants.dart';
+import '../../domain/entities/ble_discovered_device.dart';
 import '../../domain/entities/connection_status.dart';
 import '../../domain/entities/dtc_fault.dart';
 import '../models/dtc_fault_model.dart';
 import '../models/measured_evidence_model.dart';
 import '../models/telemetry_snapshot_model.dart';
 
-/// Discovered BLE OBD-II adapter metadata.
-class BleDiscoveredDevice {
-  final String id;
-  final String name;
-  final int rssi;
-
-  const BleDiscoveredDevice({
-    required this.id,
-    required this.name,
-    required this.rssi,
-  });
-}
+export '../../domain/entities/ble_discovered_device.dart';
 
 /// Incremental UTF-8 / newline-delimited JSON parser handling fragmented
 /// 20-byte BLE MTU notification chunks cleanly without dropping partial frames.

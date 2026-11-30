@@ -4,12 +4,12 @@ import 'package:obd_vision/core/services/app_preferences.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
 import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/core/widgets/curved_page_header.dart';
-import 'package:obd_vision/features/diagnostics/data/datasources/ble_obd_datasource.dart';
-import 'package:obd_vision/features/diagnostics/data/datasources/mock_obd_datasource.dart';
-import 'package:obd_vision/features/diagnostics/data/datasources/simulation_scenario_catalog.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/ai_scenario.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ble_discovered_device.dart';
 import 'package:obd_vision/features/diagnostics/domain/repositories/i_ai_diagnostic_gateway.dart';
+import 'package:obd_vision/features/diagnostics/domain/repositories/i_obd_repository.dart';
 import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
 
 /// My Device Page (Figma Node 325:2262)
@@ -26,18 +26,20 @@ class _MyDevicePageState extends State<MyDevicePage> {
   bool _isPaired = true;
   bool _checkingAiHealth = false;
   AiHealthStatus? _aiHealth;
-  List<AiScenario> _scenarios = SimulationScenarioCatalog.allScenarios;
-  String _selectedScenarioKey = SimulationScenarioCatalog.defaultKey;
+  List<AiScenario> _scenarios = const [];
+  String _selectedScenarioKey = AiScenario.defaultKey;
 
   @override
   void initState() {
     super.initState();
     final prefs = slOrNull<AppPreferences>();
+    final obdRepo = slOrNull<IObdRepository>();
     _isPaired = prefs?.devicePaired ?? true;
+    _scenarios = obdRepo?.availableSimulationScenarios ?? const [];
     _selectedScenarioKey =
-        slOrNull<MockObdDataSource>()?.activeScenarioKey ??
+        obdRepo?.activeSimulationScenarioKey ??
             prefs?.simulationScenarioKey ??
-            SimulationScenarioCatalog.defaultKey;
+            AiScenario.defaultKey;
     _refreshAiMetadata();
   }
 
@@ -58,7 +60,15 @@ class _MyDevicePageState extends State<MyDevicePage> {
       setState(() {
         _aiHealth = health;
         if (fetchedScenarios.isNotEmpty) {
-          _scenarios = fetchedScenarios;
+          final hasDefault = fetchedScenarios.any(
+            (s) => s.key == AiScenario.defaultKey,
+          );
+          final defaultEntries = _scenarios.where(
+            (s) => s.key == AiScenario.defaultKey,
+          );
+          _scenarios = hasDefault
+              ? fetchedScenarios
+              : [...defaultEntries, ...fetchedScenarios];
         }
         _checkingAiHealth = false;
       });
@@ -78,18 +88,18 @@ class _MyDevicePageState extends State<MyDevicePage> {
         return s.localizedTitle(arabic: arabic);
       }
     }
-    return SimulationScenarioCatalog.byKey(_selectedScenarioKey)
-        .metadata
-        .localizedTitle(arabic: arabic);
+    return _selectedScenarioKey;
   }
 
   Future<void> _showScenarioPicker(BuildContext context) async {
     final l10n = context.l10n;
     final arabic = context.isArabic;
-    final options = [
-      SimulationScenarioCatalog.defaultDemoPreset.metadata,
-      ..._scenarios,
-    ];
+    final dashboard = context.readOrNull<DashboardCubit>();
+    final options = _scenarios.isNotEmpty
+        ? _scenarios
+        : (dashboard?.availableSimulationScenarios ??
+            slOrNull<IObdRepository>()?.availableSimulationScenarios ??
+            const <AiScenario>[]);
     final chosen = await showModalBottomSheet<AiScenario>(
       context: context,
       isScrollControlled: true,
@@ -175,7 +185,11 @@ class _MyDevicePageState extends State<MyDevicePage> {
       ),
     );
     if (chosen == null) return;
-    slOrNull<MockObdDataSource>()?.setScenario(chosen.key);
+    if (dashboard != null) {
+      dashboard.setSimulationScenario(chosen.key);
+    } else {
+      slOrNull<IObdRepository>()?.setSimulationScenario(chosen.key);
+    }
     await slOrNull<AppPreferences>()?.setSimulationScenarioKey(chosen.key);
     if (!context.mounted) return;
     setState(() => _selectedScenarioKey = chosen.key);
@@ -185,19 +199,30 @@ class _MyDevicePageState extends State<MyDevicePage> {
 
   Future<void> _scanAndConnectEsp32(BuildContext context) async {
     final l10n = context.l10n;
-    final ble = slOrNull<BleObdDataSource>();
     final dashboard = context.readOrNull<DashboardCubit>();
-    if (ble == null) {
+    final obdRepo = slOrNull<IObdRepository>();
+    if (dashboard == null && obdRepo == null) {
       AppActions.showSnack(context, l10n.noBleAdaptersFound, isError: true);
       return;
     }
 
     AppActions.showSnack(context, l10n.scanningBleTitle);
     try {
-      final devices = await ble.scanForAdapters();
+      final scanResult = dashboard != null
+          ? await dashboard.scanForBleAdapters()
+          : await obdRepo!.scanForBleAdapters();
       if (!context.mounted) return;
+      final devices = switch (scanResult) {
+        Success(data: final list) => list,
+        Err(error: final failure) => () {
+            AppActions.showSnack(context, failure.message, isError: true);
+            return <BleDiscoveredDevice>[];
+          }(),
+      };
       if (devices.isEmpty) {
-        AppActions.showSnack(context, l10n.noBleAdaptersFound, isError: true);
+        if (scanResult is Success) {
+          AppActions.showSnack(context, l10n.noBleAdaptersFound, isError: true);
+        }
         return;
       }
 
@@ -228,9 +253,8 @@ class _MyDevicePageState extends State<MyDevicePage> {
         ),
       );
       if (chosen == null || !context.mounted) return;
-      ble.setPreferredDeviceId(chosen.id);
       if (dashboard != null) {
-        final ok = await dashboard.toggleConnectionMode(usePhysicalBle: true);
+        final ok = await dashboard.connectToBleDevice(chosen.id);
         if (!context.mounted) return;
         if (ok) {
           await slOrNull<AppPreferences>()?.setDevicePaired(true);
@@ -243,6 +267,19 @@ class _MyDevicePageState extends State<MyDevicePage> {
             dashboard.state.errorMessage ?? l10n.noBleAdaptersFound,
             isError: true,
           );
+        }
+      } else {
+        obdRepo!.setPreferredBleDeviceId(chosen.id);
+        final res = await obdRepo.toggleConnection(usePhysicalBle: true);
+        if (!context.mounted) return;
+        switch (res) {
+          case Success():
+            await slOrNull<AppPreferences>()?.setDevicePaired(true);
+            if (!context.mounted) return;
+            setState(() => _isPaired = true);
+            AppActions.showSnack(context, l10n.connectedEsp32Msg);
+          case Err(error: final failure):
+            AppActions.showSnack(context, failure.message, isError: true);
         }
       }
     } catch (e) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
+import '../../domain/entities/ai_scenario.dart';
 import '../../domain/entities/connection_status.dart';
 import '../../domain/entities/dtc_fault.dart';
 import '../../domain/entities/measured_evidence.dart';
@@ -8,6 +9,7 @@ import '../../domain/entities/telemetry_snapshot.dart';
 import '../../domain/repositories/i_obd_repository.dart';
 import '../datasources/ble_obd_datasource.dart';
 import '../datasources/mock_obd_datasource.dart';
+import '../datasources/simulation_scenario_catalog.dart';
 
 class ObdRepositoryImpl implements IObdRepository {
   final MockObdDataSource _mockDataSource;
@@ -176,5 +178,40 @@ class ObdRepositoryImpl implements IObdRepository {
         BluetoothFailure('Failed to connect to ESP32 OBD-II adapter: $e'),
       );
     }
+  }
+
+  @override
+  Future<Result<List<BleDiscoveredDevice>, Failure>> scanForBleAdapters() async {
+    final ble = _bleDataSource;
+    if (ble == null) {
+      return const Err(
+        BluetoothFailure('Physical BLE datasource is not configured.'),
+      );
+    }
+    try {
+      final devices = await ble.scanForAdapters();
+      return Success(devices);
+    } catch (e) {
+      return Err(BluetoothFailure('BLE adapter scan failed: $e'));
+    }
+  }
+
+  @override
+  void setPreferredBleDeviceId(String deviceId) {
+    _bleDataSource?.setPreferredDeviceId(deviceId);
+  }
+
+  @override
+  String get activeSimulationScenarioKey => _mockDataSource.activeScenarioKey;
+
+  @override
+  List<AiScenario> get availableSimulationScenarios => [
+        SimulationScenarioCatalog.defaultDemoPreset.metadata,
+        ...SimulationScenarioCatalog.allScenarios,
+      ];
+
+  @override
+  void setSimulationScenario(String key) {
+    _mockDataSource.setScenario(key);
   }
 }

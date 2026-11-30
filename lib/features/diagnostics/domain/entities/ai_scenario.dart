@@ -16,6 +16,8 @@ class AiHealthStatus extends Equatable {
 
 /// Diagnostic / simulation scenario entry exposed by `GET /api/scenarios`.
 class AiScenario extends Equatable {
+  static const String defaultKey = 'default';
+
   final String key;
   final String titleAr;
   final String titleEn;
