@@ -863,13 +863,13 @@ abstract class AppLocalizations {
   /// No description provided for @fallbackExplanation.
   ///
   /// In en, this message translates to:
-  /// **'Your engine may not be burning fuel properly in one cylinder. This can cause shaking and higher fuel use.'**
+  /// **'No diagnostic scan report is loaded yet. Run a scan to inspect ECU trouble codes and live telemetry.'**
   String get fallbackExplanation;
 
   /// No description provided for @fallbackNextStep.
   ///
   /// In en, this message translates to:
-  /// **'Check the spark plugs and ignition coil'**
+  /// **'Tap Scan Now from the dashboard or Pre-check screen to generate a fresh diagnostic report.'**
   String get fallbackNextStep;
 
   /// No description provided for @checkSoonBadge.
@@ -2275,6 +2275,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OFFLINE'**
   String get cockpitOfflineBadge;
+
+  /// No description provided for @offlineRuleEngineBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · ECU & Safety Rules Only'**
+  String get offlineRuleEngineBadge;
+
+  /// No description provided for @offlineAiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Analysis Unavailable Offline'**
+  String get offlineAiTitle;
+
+  /// No description provided for @offlineAiBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the internet to run AI root-cause analysis and ranked probabilities. Displayed fault codes and safety checks reflect local ECU & RuleEngine readings only.'**
+  String get offlineAiBody;
+
+  /// No description provided for @retryAiButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry AI Analysis'**
+  String get retryAiButton;
+
+  /// No description provided for @noScanYetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Scan Report Available'**
+  String get noScanYetTitle;
+
+  /// No description provided for @allSystemsNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'All Systems Normal'**
+  String get allSystemsNormal;
+
+  /// No description provided for @noFaultCausesFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No probable fault causes reported for this healthy scan.'**
+  String get noFaultCausesFound;
+
+  /// No description provided for @aiEngineSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Engine & Simulation Scenario'**
+  String get aiEngineSectionTitle;
+
+  /// No description provided for @aiEngineOnlineStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Engine Online'**
+  String get aiEngineOnlineStatus;
+
+  /// No description provided for @aiEngineOfflineStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Engine Unreachable'**
+  String get aiEngineOfflineStatus;
+
+  /// No description provided for @simulationScenarioLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulation Scenario'**
+  String get simulationScenarioLabel;
+
+  /// No description provided for @selectScenarioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Diagnostic Scenario'**
+  String get selectScenarioTitle;
+
+  /// No description provided for @scenarioAppliedMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Scenario switched to {scenario}'**
+  String scenarioAppliedMsg(String scenario);
+
+  /// No description provided for @connectionModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Mode'**
+  String get connectionModeLabel;
+
+  /// No description provided for @modeSimulatorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulator Mode'**
+  String get modeSimulatorLabel;
+
+  /// No description provided for @modePhysicalBleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'ESP32 BLE (FFE0)'**
+  String get modePhysicalBleLabel;
+
+  /// No description provided for @scanEsp32Adapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan & Pair ESP32 OBD-II'**
+  String get scanEsp32Adapters;
+
+  /// No description provided for @scanningBleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning BLE Adapters...'**
+  String get scanningBleTitle;
+
+  /// No description provided for @noBleAdaptersFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No ESP32 OBD-II adapter (0000FFE0) detected nearby. Turn on Bluetooth and ignition.'**
+  String get noBleAdaptersFound;
+
+  /// No description provided for @connectedEsp32Msg.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to ESP32 OBD-II adapter'**
+  String get connectedEsp32Msg;
+
+  /// No description provided for @switchedToSimulatorMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to Simulation Mode'**
+  String get switchedToSimulatorMsg;
 }
 
 class _AppLocalizationsDelegate

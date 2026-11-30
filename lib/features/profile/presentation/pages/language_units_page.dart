@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
 import 'package:obd_vision/features/settings/presentation/bloc/settings_state.dart';
-import 'package:obd_vision/injection_container.dart' as di;
 
 /// Language & Units Settings Screen (Figma Node 336:3792)
 /// Allows user to toggle display language (`en`/`ar`) and measurement units (`km`/`mi`, `°C`/`°F`).
@@ -13,17 +14,13 @@ class LanguageUnitsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<SettingsCubit>();
+    if (context.readOrNull<SettingsCubit>() != null) {
       return const _LanguageUnitsView();
-    } catch (_) {
-      return BlocProvider<SettingsCubit>(
-        create: (_) => di.sl.isRegistered<SettingsCubit>()
-            ? di.sl<SettingsCubit>()
-            : SettingsCubit(),
-        child: const _LanguageUnitsView(),
-      );
     }
+    return BlocProvider<SettingsCubit>(
+      create: (_) => slOrNull<SettingsCubit>() ?? SettingsCubit(),
+      child: const _LanguageUnitsView(),
+    );
   }
 }
 
@@ -42,58 +39,7 @@ class _LanguageUnitsView extends StatelessWidget {
           backgroundColor: Colors.white,
           body: Column(
             children: [
-              // 1. Curved Dark Blue Header (Figma Node 336:3793)
-              Container(
-                height: 124,
-                width: double.infinity,
-                padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF000C24),
-                      Color(0xFF002F8A),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.only(
-                    bottomLeft: Radius.circular(24),
-                    bottomRight: Radius.circular(32),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          context.backIcon,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.languageAndUnits,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.inter(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 40),
-                  ],
-                ),
-              ),
+              CurvedPageHeader(title: l10n.languageAndUnits),
 
               // 2. Settings Content
               Expanded(

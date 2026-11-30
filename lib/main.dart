@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,6 +10,7 @@ import 'core/config/app_env.dart';
 import 'core/constants/app_router.dart';
 import 'core/constants/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/bloc_lookup.dart';
 import 'core/utils/l10n_extensions.dart';
 import 'features/auth/domain/entities/auth_session_event.dart';
 import 'features/auth/domain/repositories/i_auth_repository.dart';
@@ -23,6 +25,25 @@ import 'l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    dev.log(
+      'Unhandled Flutter error: ${details.exception}',
+      name: 'FlutterError',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
+  };
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    dev.log(
+      'Unhandled platform error: $error',
+      name: 'PlatformDispatcher',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return true;
+  };
+
   try {
     await Supabase.initialize(
       url: AppEnv.supabaseUrl,
@@ -89,18 +110,17 @@ class _ObdVisionAppState extends State<ObdVisionApp> {
   void initState() {
     super.initState();
 
-    _ownsSettingsCubit = !di.sl.isRegistered<SettingsCubit>();
-    _settingsCubit = _ownsSettingsCubit
-        ? SettingsCubit()
-        : di.sl<SettingsCubit>();
+    final registeredSettings = slOrNull<SettingsCubit>();
+    _ownsSettingsCubit = registeredSettings == null;
+    _settingsCubit = registeredSettings ?? SettingsCubit();
 
-    _ownsVehicleCubit = !di.sl.isRegistered<VehicleCubit>();
-    _vehicleCubit = _ownsVehicleCubit
-        ? VehicleCubit()
-        : di.sl<VehicleCubit>();
+    final registeredVehicle = slOrNull<VehicleCubit>();
+    _ownsVehicleCubit = registeredVehicle == null;
+    _vehicleCubit = registeredVehicle ?? VehicleCubit();
 
-    if (di.sl.isRegistered<IAuthRepository>()) {
-      _authSub = di.sl<IAuthRepository>().sessionEvents.listen((event) {
+    final authRepo = slOrNull<IAuthRepository>();
+    if (authRepo != null) {
+      _authSub = authRepo.sessionEvents.listen((event) {
         if (event.kind == AuthSessionKind.passwordRecovery) {
           if (_routeTracker.currentRouteName != AppRoutes.resetPassword) {
             _navigatorKey.currentState?.pushNamed(AppRoutes.resetPassword);
@@ -168,7 +188,7 @@ class _ObdVisionAppState extends State<ObdVisionApp> {
             locale: settingsState.locale,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.darkTheme,
+            theme: AppTheme.lightTheme,
             initialRoute: AppRoutes.splash,
             routes: AppRouter.routes,
             onGenerateRoute: AppRouter.onGenerateRoute,

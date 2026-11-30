@@ -25,8 +25,6 @@ abstract class IAuthRepository {
 
   Future<Result<UserEntity, Failure>> signInWithGoogle();
 
-  Future<Result<UserEntity, Failure>> signInWithFacebook();
-
   Future<Result<void, Failure>> requestPasswordReset({required String email});
 
   Future<Result<UserEntity, Failure>> updatePassword({

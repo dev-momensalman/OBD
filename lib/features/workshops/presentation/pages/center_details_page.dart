@@ -44,7 +44,7 @@ class _CenterDetailsPageState extends State<CenterDetailsPage> {
         children: [
           // 1. Scrollable Content
           SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: const ClampingScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -1,65 +1,42 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:obd_vision/core/errors/failures.dart';
+import 'package:obd_vision/core/utils/result.dart';
+import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/i_auth_repository.dart';
 import '../../domain/usecases/request_password_reset_usecase.dart';
 import '../../domain/usecases/sign_in_with_email_usecase.dart';
-import '../../domain/usecases/sign_in_with_google_usecase.dart';
 import '../../domain/usecases/sign_up_with_email_usecase.dart';
 import '../../domain/usecases/update_password_usecase.dart';
 import 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
   final SignInWithEmailUseCase _signInWithEmailUseCase;
-  final SignInWithGoogleUseCase _signInWithGoogleUseCase;
   final SignUpWithEmailUseCase? _signUpWithEmailUseCase;
   final RequestPasswordResetUseCase? _requestPasswordResetUseCase;
   final UpdatePasswordUseCase? _updatePasswordUseCase;
-  final IAuthRepository? _authRepository;
+  final IAuthRepository _authRepository;
   final bool Function() _isArabic;
 
   AuthCubit({
     required SignInWithEmailUseCase signInWithEmailUseCase,
-    required SignInWithGoogleUseCase signInWithGoogleUseCase,
+    required IAuthRepository authRepository,
     SignUpWithEmailUseCase? signUpWithEmailUseCase,
     RequestPasswordResetUseCase? requestPasswordResetUseCase,
     UpdatePasswordUseCase? updatePasswordUseCase,
-    IAuthRepository? authRepository,
     bool Function()? isArabic,
   })  : _signInWithEmailUseCase = signInWithEmailUseCase,
-        _signInWithGoogleUseCase = signInWithGoogleUseCase,
+        _authRepository = authRepository,
         _signUpWithEmailUseCase = signUpWithEmailUseCase,
         _requestPasswordResetUseCase = requestPasswordResetUseCase,
         _updatePasswordUseCase = updatePasswordUseCase,
-        _authRepository = authRepository,
         _isArabic = isArabic ?? (() => false),
         super(const AuthInitial());
 
-  Future<void> signInWithEmail({
-    required String email,
-    required String password,
-    required bool agreedToTerms,
-  }) async {
-    final arabic = _isArabic();
-    if (!agreedToTerms) {
-      emit(AuthError(
-        arabic
-            ? 'يجب الموافقة على اتفاقية المستخدم وسياسة الخصوصية'
-            : 'You must agree to the User Agreement & Privacy Policy',
-      ));
-      return;
-    }
+  String _termsError(bool arabic) => arabic
+      ? 'يجب الموافقة على اتفاقية المستخدم وسياسة الخصوصية'
+      : 'You must agree to the User Agreement & Privacy Policy';
 
-    emit(AuthLoading(message: arabic ? 'جاري تسجيل الدخول...' : 'Signing in...'));
-
-    final result = await _signInWithEmailUseCase(
-      email: email,
-      password: password,
-      isArabic: arabic,
-    );
-
-    _emitAuthResult(result);
-  }
-
-  void _emitAuthResult(dynamic result) {
+  void _emitAuthResult(Result<UserEntity, Failure> result) {
     result.when(
       success: (user) => emit(Authenticated(user)),
       error: (failure) {
@@ -72,6 +49,26 @@ class AuthCubit extends Cubit<AuthState> {
     );
   }
 
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+    required bool agreedToTerms,
+  }) async {
+    final arabic = _isArabic();
+    if (!agreedToTerms) {
+      emit(AuthError(_termsError(arabic)));
+      return;
+    }
+
+    emit(AuthLoading(message: arabic ? 'جاري تسجيل الدخول...' : 'Signing in...'));
+    final result = await _signInWithEmailUseCase(
+      email: email,
+      password: password,
+      isArabic: arabic,
+    );
+    _emitAuthResult(result);
+  }
+
   Future<void> signUpWithEmail({
     required String fullName,
     required String email,
@@ -82,11 +79,7 @@ class AuthCubit extends Cubit<AuthState> {
   }) async {
     final arabic = _isArabic();
     if (!agreedToTerms) {
-      emit(AuthError(
-        arabic
-            ? 'يجب الموافقة على اتفاقية المستخدم وسياسة الخصوصية'
-            : 'You must agree to the User Agreement & Privacy Policy',
-      ));
+      emit(AuthError(_termsError(arabic)));
       return;
     }
     if (password != confirmPassword) {
@@ -129,11 +122,7 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> signInWithGoogle({required bool agreedToTerms}) async {
     final arabic = _isArabic();
     if (!agreedToTerms) {
-      emit(AuthError(
-        arabic
-            ? 'يجب الموافقة على اتفاقية المستخدم وسياسة الخصوصية'
-            : 'You must agree to the User Agreement & Privacy Policy',
-      ));
+      emit(AuthError(_termsError(arabic)));
       return;
     }
 
@@ -141,7 +130,7 @@ class AuthCubit extends Cubit<AuthState> {
       message: arabic ? 'جاري الاتصال بـ Google...' : 'Connecting to Google...',
     ));
 
-    final result = await _signInWithGoogleUseCase();
+    final result = await _authRepository.signInWithGoogle();
     _emitAuthResult(result);
   }
 
@@ -150,13 +139,6 @@ class AuthCubit extends Cubit<AuthState> {
     required String token,
   }) async {
     final arabic = _isArabic();
-    if (_authRepository == null) {
-      emit(AuthError(
-        arabic ? 'خدمة التحقق غير متاحة الآن' : 'Verification service unavailable.',
-      ));
-      return;
-    }
-
     emit(AuthLoading(
       message: arabic ? 'جاري التحقق من الرمز...' : 'Verifying code...',
     ));
@@ -165,22 +147,10 @@ class AuthCubit extends Cubit<AuthState> {
       email: email,
       token: token,
     );
-
-    result.when(
-      success: (user) => emit(Authenticated(user)),
-      error: (failure) => emit(AuthError(failure.message)),
-    );
+    _emitAuthResult(result);
   }
 
   Future<void> resendSignUpOtp({required String email}) async {
-    final arabic = _isArabic();
-    if (_authRepository == null) {
-      emit(AuthError(
-        arabic ? 'تعذر إعادة الإرسال' : 'Could not resend verification code.',
-      ));
-      return;
-    }
-
     final result = await _authRepository.resendSignUpOtp(email: email);
     result.when(
       success: (_) => emit(AuthOtpResent(email)),
@@ -207,7 +177,6 @@ class AuthCubit extends Cubit<AuthState> {
       email: email,
       isArabic: arabic,
     );
-
     result.when(
       success: (_) => emit(AuthResetLinkSent(email.trim().toLowerCase())),
       error: (failure) => emit(AuthError(failure.message)),
@@ -242,7 +211,6 @@ class AuthCubit extends Cubit<AuthState> {
       newPassword: newPassword,
       isArabic: arabic,
     );
-
     result.when(
       success: (user) => emit(AuthPasswordUpdated(user)),
       error: (failure) => emit(AuthError(failure.message)),
@@ -250,9 +218,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> signOut() async {
-    if (_authRepository != null) {
-      await _authRepository.signOut();
-    }
+    await _authRepository.signOut();
     emit(const Unauthenticated());
   }
 

@@ -1,26 +1,33 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
 import 'package:obd_vision/features/auth/domain/repositories/i_auth_repository.dart';
 import '../../data/models/user_profile_model.dart';
 import '../../domain/entities/user_profile_entity.dart';
 import '../../domain/repositories/i_profile_repository.dart';
-import '../../domain/usecases/get_user_profile_usecase.dart';
 import 'profile_state.dart';
 
 class ProfileCubit extends Cubit<ProfileState> {
-  final GetUserProfileUseCase _getUserProfileUseCase;
-  final IProfileRepository? _profileRepository;
+  static const UserProfileEntity _defaultProfile = UserProfileEntity(
+    id: 'usr_demo_01',
+    username: 'obd_driver',
+    email: 'driver@obdvision.app',
+    displayName: 'OBD Driver',
+    vehicleName: 'Corolla 2018',
+    deviceSerial: 'OBD-II v2.4',
+    preferredLanguage: 'English',
+  );
+
+  final IProfileRepository _profileRepository;
   final IAuthRepository? _authRepository;
   final AppPreferences? _preferences;
 
   ProfileCubit(
-    this._getUserProfileUseCase, {
-    IProfileRepository? profileRepository,
+    this._profileRepository, {
     IAuthRepository? authRepository,
     AppPreferences? preferences,
-  })  : _profileRepository = profileRepository,
-        _authRepository = authRepository,
+  })  : _authRepository = authRepository,
         _preferences = preferences,
         super(const ProfileInitial());
 
@@ -30,30 +37,27 @@ class ProfileCubit extends Cubit<ProfileState> {
     try {
       return UserProfileModel.fromJson(
         jsonDecode(raw) as Map<String, dynamic>,
-      ).toEntity();
-    } catch (_) {
+      );
+    } catch (error, stackTrace) {
+      dev.log(
+        'Failed to decode saved profile',
+        name: 'ProfileCubit',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return null;
     }
   }
 
   Future<void> _saveProfileLocally(UserProfileEntity profile) async {
     if (_preferences == null) return;
-    final model = UserProfileModel(
-      id: profile.id,
-      username: profile.username,
-      email: profile.email,
-      displayName: profile.displayName,
-      avatarUrl: profile.avatarUrl,
-      vehicleName: profile.vehicleName,
-      deviceSerial: profile.deviceSerial,
-      preferredLanguage: profile.preferredLanguage,
-    );
-    await _preferences.setSavedProfileJson(jsonEncode(model.toJson()));
+    final encoded = jsonEncode(UserProfileModel.fromEntity(profile).toJson());
+    await _preferences.setSavedProfileJson(encoded);
   }
 
   Future<void> fetchProfile() async {
     emit(const ProfileLoading());
-    final result = await _getUserProfileUseCase();
+    final result = await _profileRepository.getUserProfile();
 
     result.when(
       success: (profile) {
@@ -61,41 +65,28 @@ class ProfileCubit extends Cubit<ProfileState> {
         final base = saved ?? profile;
         final authUser = _authRepository?.currentUser;
         final activatedSerial = _preferences?.activatedSerial;
-        final effectiveSerial = (activatedSerial != null && activatedSerial.isNotEmpty)
-            ? activatedSerial
-            : base.deviceSerial;
+        final effectiveSerial =
+            (activatedSerial != null && activatedSerial.isNotEmpty)
+                ? activatedSerial
+                : base.deviceSerial;
 
         if (authUser != null) {
-          final merged = UserProfileEntity(
+          final hasSavedMatch = saved != null && saved.id == authUser.id;
+          final authName = authUser.displayName?.isNotEmpty == true
+              ? authUser.displayName!
+              : null;
+          emit(ProfileLoaded(base.copyWith(
             id: authUser.id,
-            username: saved != null && saved.id == authUser.id
-                ? saved.username
-                : (authUser.displayName?.isNotEmpty == true
-                    ? authUser.displayName!
-                    : base.username),
+            username: hasSavedMatch ? saved.username : (authName ?? base.username),
             email: authUser.email.isNotEmpty ? authUser.email : base.email,
-            displayName: saved != null && saved.id == authUser.id
-                ? saved.displayName
-                : (authUser.displayName?.isNotEmpty == true
-                    ? authUser.displayName!
-                    : base.displayName),
+            displayName:
+                hasSavedMatch ? saved.displayName : (authName ?? base.displayName),
+            phone: hasSavedMatch ? (saved.phone ?? authUser.phone) : (authUser.phone ?? base.phone),
             avatarUrl: authUser.photoUrl ?? base.avatarUrl,
-            vehicleName: base.vehicleName,
             deviceSerial: effectiveSerial,
-            preferredLanguage: base.preferredLanguage,
-          );
-          emit(ProfileLoaded(merged));
-        } else {
-          emit(ProfileLoaded(UserProfileEntity(
-            id: base.id,
-            username: base.username,
-            email: base.email,
-            displayName: base.displayName,
-            avatarUrl: base.avatarUrl,
-            vehicleName: base.vehicleName,
-            deviceSerial: effectiveSerial,
-            preferredLanguage: base.preferredLanguage,
           )));
+        } else {
+          emit(ProfileLoaded(base.copyWith(deviceSerial: effectiveSerial)));
         }
       },
       error: (failure) => emit(ProfileError(failure.message)),
@@ -106,35 +97,24 @@ class ProfileCubit extends Cubit<ProfileState> {
     required String firstName,
     required String lastName,
     required String email,
+    String? phone,
   }) async {
     final fullName = '$firstName $lastName'.trim();
     final current = state is ProfileLoaded
         ? (state as ProfileLoaded).profile
-        : (_readSavedProfile() ??
-            const UserProfileEntity(
-              id: 'usr_ms_26',
-              username: 'momen salman',
-              email: 'momensalman.dev@gmail.com',
-              displayName: 'momen salman',
-              vehicleName: 'Corolla 2018',
-              deviceSerial: 'OBD-II v2.4 (CPH2325)',
-              preferredLanguage: 'English',
-            ));
+        : (_readSavedProfile() ?? _defaultProfile);
 
-    final updated = UserProfileEntity(
-      id: current.id,
+    final trimmedPhone = phone?.trim();
+    final updated = current.copyWith(
       username: fullName.isEmpty ? current.username : fullName,
       email: email.trim().isEmpty ? current.email : email.trim(),
       displayName: fullName.isEmpty ? current.displayName : fullName,
-      avatarUrl: current.avatarUrl,
-      vehicleName: current.vehicleName,
-      deviceSerial: current.deviceSerial,
-      preferredLanguage: current.preferredLanguage,
+      phone: (trimmedPhone != null && trimmedPhone.isNotEmpty)
+          ? trimmedPhone
+          : current.phone,
     );
 
-    if (_profileRepository != null) {
-      await _profileRepository.updateProfile(updated);
-    }
+    await _profileRepository.updateProfile(updated);
     await _saveProfileLocally(updated);
     emit(ProfileLoaded(updated));
   }

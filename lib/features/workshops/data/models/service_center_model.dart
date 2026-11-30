@@ -16,6 +16,29 @@ class ServiceCenterModel extends ServiceCenterEntity {
     super.longitude,
   });
 
+  factory ServiceCenterModel.fromFlexibleJson(Map<String, dynamic> json) {
+    final normalized = <String, dynamic>{
+      'id': json['id'] ?? json['Id'] ?? '',
+      'name': json['name'] ?? json['Name'] ?? '',
+      'distance': json['distance'] ?? json['Distance'] ?? '',
+      'rating': json['rating'] ?? json['Rating'] ?? 0.0,
+      'reviews_count':
+          json['reviews_count'] ?? json['reviewsCount'] ?? json['ReviewsCount'] ?? 0,
+      'working_hours':
+          json['working_hours'] ?? json['workingHours'] ?? json['WorkingHours'] ?? '',
+      'is_open': json['is_open'] ?? json['isOpen'] ?? json['IsOpen'] ?? true,
+      'tags': json['tags'] ?? json['Tags'] ?? const ['Compatible'],
+      'address': json['address'] ?? json['Address'],
+      'phone_number': json['phone_number'] ??
+          json['phoneNumber'] ??
+          json['PhoneNumber'] ??
+          json['Phone'],
+      'latitude': json['latitude'] ?? json['Latitude'],
+      'longitude': json['longitude'] ?? json['Longitude'],
+    };
+    return ServiceCenterModel.fromJson(normalized);
+  }
+
   factory ServiceCenterModel.fromJson(Map<String, dynamic> json) {
     return ServiceCenterModel(
       id: json['id'] as String? ?? '',
@@ -52,6 +75,4 @@ class ServiceCenterModel extends ServiceCenterEntity {
       'longitude': longitude,
     };
   }
-
-  ServiceCenterEntity toEntity() => this;
 }

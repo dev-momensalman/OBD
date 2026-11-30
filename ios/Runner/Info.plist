@@ -47,6 +47,12 @@
 	<true/>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>This app requires Bluetooth access to connect to your ESP32 OBD-II diagnostic adapter.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>This app connects to OBD-II BLE adapters to stream vehicle telemetry.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Location access helps locate nearby certified automotive service centers.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

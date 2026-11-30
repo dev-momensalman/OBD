@@ -1,5 +1,6 @@
 import 'package:obd_vision/core/network/ai_engine_client.dart';
 import '../../domain/entities/ai_analyze_response.dart';
+import '../../domain/entities/ai_scenario.dart';
 import '../../domain/entities/dtc_fault.dart';
 import '../../domain/entities/measured_evidence.dart';
 import '../../domain/entities/ranked_cause.dart';
@@ -12,6 +13,34 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
   final AiEngineClient _client;
 
   const AiDiagnosticRemoteDataSource(this._client);
+
+  @override
+  Future<AiHealthStatus> checkHealth() async {
+    final json = await _client.getJson('/api/health');
+    final isOk = json['ok'] == true;
+    final provider = (json['llm_provider'] as String?)?.trim();
+    return AiHealthStatus(
+      isOk: isOk,
+      llmProvider: (provider != null && provider.isNotEmpty) ? provider : 'mock',
+    );
+  }
+
+  @override
+  Future<List<AiScenario>> getScenarios() async {
+    final raw = await _client.getAny('/api/scenarios');
+    final list = _asList(raw);
+    return list
+        .map(_asMap)
+        .where((item) => (item['key'] as String?)?.isNotEmpty == true)
+        .map(
+          (item) => AiScenario(
+            key: item['key'] as String,
+            titleAr: (item['title_ar'] as String?) ?? '',
+            titleEn: (item['title_en'] as String?) ?? '',
+          ),
+        )
+        .toList(growable: false);
+  }
 
   static final RegExp _arabicRegex = RegExp(r'[\u0600-\u06FF]');
 
@@ -109,19 +138,23 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
     return parseAnalyzeResponse(json, isArabic: lang == 'ar');
   }
 
+  static Map<String, dynamic> _asMap(Object? value) =>
+      value is Map<String, dynamic> ? value : const <String, dynamic>{};
+
+  static List<dynamic> _asList(Object? value) =>
+      value is List<dynamic> ? value : const <dynamic>[];
+
   /// Pure parsing helper exposed for deterministic unit testing.
   static AiAnalyzeResponse parseAnalyzeResponse(
     Map<String, dynamic> json, {
     required bool isArabic,
   }) {
-    final explanation =
-        json['explanation'] as Map<String, dynamic>? ?? const {};
-    final ml = json['ml'] as Map<String, dynamic>? ?? const {};
-    final ruleFindings = json['rule_findings'] as List<dynamic>? ?? const [];
-    final retrieved = json['retrieved'] as List<dynamic>? ?? const [];
-    final evidenceIds =
-        json['evidence_ids'] as Map<String, dynamic>? ?? const {};
-    final meta = explanation['_meta'] as Map<String, dynamic>? ?? const {};
+    final explanation = _asMap(json['explanation']);
+    final ml = _asMap(json['ml']);
+    final ruleFindings = _asList(json['rule_findings']);
+    final retrieved = _asList(json['retrieved']);
+    final evidenceIds = _asMap(json['evidence_ids']);
+    final meta = _asMap(explanation['_meta']);
 
     final retrievedByCode = <String, Map<String, dynamic>>{};
     for (final doc in retrieved.whereType<Map<String, dynamic>>()) {
@@ -139,8 +172,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
       }
     }
 
-    final rawCauses =
-        explanation['likely_causes'] as List<dynamic>? ?? const [];
+    final rawCauses = _asList(explanation['likely_causes']);
     final mlTopProb = (ml['top_probability'] as num?)?.toDouble();
 
     final rankedCauses = <RankedCause>[];
@@ -150,7 +182,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
       var title = item['cause'] as String? ?? '';
       var why = item['why'] as String? ?? '';
       final evidenceList =
-          (item['evidence'] as List<dynamic>? ?? const []).whereType<String>().toList();
+          _asList(item['evidence']).whereType<String>().toList();
 
       if (!isArabic && (_containsArabic(title) || _containsArabic(why))) {
         final resolved = _resolveEnglishCause(
@@ -185,7 +217,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
       }
     }
 
-    final rawSteps = explanation['next_steps'] as List<dynamic>? ?? const [];
+    final rawSteps = _asList(explanation['next_steps']);
     final nextSteps = <String>[];
     for (final stepMap in rawSteps.whereType<Map<String, dynamic>>()) {
       var step = stepMap['step'] as String? ?? '';
@@ -339,13 +371,9 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
     required List<dynamic> ruleFindings,
     required List<RankedCause> rankedCauses,
   }) {
-    final dtcMap = json['dtcs'] as Map<String, dynamic>? ?? const {};
-    final stored = (dtcMap['stored'] as List<dynamic>? ?? const [])
-        .whereType<String>()
-        .toList();
-    final pending = (dtcMap['pending'] as List<dynamic>? ?? const [])
-        .whereType<String>()
-        .toList();
+    final dtcMap = _asMap(json['dtcs']);
+    final stored = _asList(dtcMap['stored']).whereType<String>().toList();
+    final pending = _asList(dtcMap['pending']).whereType<String>().toList();
     final allDtcs = {...stored, ...pending}.toList();
 
     final dtcText =
@@ -370,11 +398,8 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
     required Map<String, dynamic> json,
     required Map<String, dynamic> ml,
   }) {
-    final missing = (ml['missing_features'] as List<dynamic>? ?? const [])
-        .whereType<String>()
-        .toList();
-    final labelsEn =
-        json['feature_labels_en'] as Map<String, dynamic>? ?? const {};
+    final missing = _asList(ml['missing_features']).whereType<String>().toList();
+    final labelsEn = _asMap(json['feature_labels_en']);
 
     const base =
         'ML model is trained on simulated data; its results are supporting evidence only.';

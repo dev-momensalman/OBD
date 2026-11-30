@@ -12,9 +12,7 @@ import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
 import 'package:obd_vision/features/diagnostics/domain/repositories/i_obd_repository.dart';
-import 'package:obd_vision/features/diagnostics/domain/usecases/get_connection_status_usecase.dart';
 import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_scan_usecase.dart';
-import 'package:obd_vision/features/diagnostics/domain/usecases/stream_live_telemetry_usecase.dart';
 import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
 import 'package:obd_vision/features/diagnostics/presentation/pages/cockpit_hud_page.dart';
 import 'package:obd_vision/features/diagnostics/presentation/pages/diagnosis_page.dart';
@@ -26,6 +24,7 @@ import 'package:obd_vision/features/home/presentation/widgets/live_telemetry_sec
 import 'package:obd_vision/features/home/presentation/widgets/system_health_card.dart';
 import 'package:obd_vision/features/profile/presentation/pages/profile_page.dart';
 import 'package:obd_vision/features/workshops/presentation/pages/service_centers_page.dart';
+import 'package:obd_vision/features/workshops/presentation/widgets/service_centers_header.dart';
 import 'package:obd_vision/injection_container.dart' as di;
 import 'package:obd_vision/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -186,7 +185,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ProfilePage), findsOneWidget);
-    expect(find.text('momen salman'), findsOneWidget);
+    expect(find.text('obd_driver'), findsOneWidget);
     expect(find.text('Profile'), findsWidgets);
   });
 
@@ -255,9 +254,8 @@ void main() {
   test('DashboardCubit tracks peak maxSpeedKmH and sessionDuration across snapshots', () async {
     final fakeRepo = _FakeObdRepository();
     final cubit = DashboardCubit(
-      streamLiveTelemetryUseCase: StreamLiveTelemetryUseCase(fakeRepo),
+      obdRepository: fakeRepo,
       runDiagnosticScanUseCase: RunDiagnosticScanUseCase(repository: fakeRepo),
-      getConnectionStatusUseCase: GetConnectionStatusUseCase(fakeRepo),
     );
     addTearDown(() async {
       await cubit.close();
@@ -298,5 +296,40 @@ void main() {
     cubit.clearSession();
     expect(cubit.state.maxSpeedKmH, 0.0);
     expect(cubit.state.sessionDuration, Duration.zero);
+  });
+
+  testWidgets('HomeHeader and ServiceCentersHeader remain pinned when pulling down or scrolling',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        initialRoute: AppRoutes.home,
+        routes: AppRouter.routes,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final initialTop = tester.getTopLeft(find.byType(HomeHeader)).dy;
+    expect(initialTop, 0.0);
+
+    // Pull down (overscroll gesture at top) and scroll down
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(HomeHeader)).dy, initialTop);
+
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(HomeHeader)).dy, initialTop);
+
+    // Also verify ServiceCentersHeader stays pinned on ServiceCenters tab
+    await tester.tap(find.byIcon(Icons.build_outlined));
+    await tester.pumpAndSettle();
+
+    final workshopsHeaderTop =
+        tester.getTopLeft(find.byType(ServiceCentersHeader)).dy;
+    expect(workshopsHeaderTop, 0.0);
+
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(ServiceCentersHeader)).dy, workshopsHeaderTop);
   });
 }

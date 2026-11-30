@@ -1,112 +1,112 @@
-# 🔌 API_SPEC.md — External Interface & Microservices API Contract
+# 🔌 API_SPEC.md — Hardware BLE (ESP32 FFE0), Vercel AI Engine & Supabase API
 
-> **Transport:** REST HTTPS / JSON Payload & BLE GATT Characteristics  
-> **Source:** SRS §4 (External Interface Requirements) & §5.9 (Integration Layer)
+> **Protocol Contracts:** ESP32 BLE Custom JSON (`0000FFE0`) • Hybrid AI REST API (Vercel) • Supabase Direct (`Auth` / `PostgREST` / `Storage`)
 
 ---
 
-## 1. Bluetooth Low Energy (BLE) GATT Profile Specification
+## 1. ESP32 OBD-II Hardware BLE GATT Contract (`0000FFE0`)
 
-| Entity | UUID | Properties | Description |
+Unlike legacy raw AT-over-FFF0 firmwares, the ESP32 OBD-II adapter exposes a Nordic/HM-10-compatible BLE GATT profile carrying **newline-delimited JSON (`\n`)** messages:
+
+| GATT Element | UUID | Properties | Purpose |
 |---|---|---|---|
-| **Service** | `0000FFF0-0000-1000-8000-00805F9B34FB` | Primary | OBD-II Gateway Service |
-| **TX Characteristic** | `0000FFF1-0000-1000-8000-00805F9B34FB` | Write Without Response / Write | App transmits AT / OBD command strings (e.g. `010C\r`) |
-| **RX Characteristic** | `0000FFF2-0000-1000-8000-00805F9B34FB` | Notify / Read | Dongle streams hex byte responses terminated by `>` |
+| **OBD Service** | `0000FFE0-0000-1000-8000-00805F9B34FB` | Primary Service | Main ESP32 OBD-II communication service |
+| **TX Characteristic** | `0000FFE1-0000-1000-8000-00805F9B34FB` | `Notify` | High-frequency live telemetry packets (`live_data`) |
+| **RX Characteristic** | `0000FFE2-0000-1000-8000-00805F9B34FB` | `Write` | Inbound write channel |
+| **CMD Characteristic** | `0000FFE3-0000-1000-8000-00805F9B34FB` | `Write` + `Notify` | Command requests & structured JSON responses |
 
----
+### Supported Commands (`FFE3` Write ➔ `FFE3` Notify)
+`connect` • `disconnect` • `status` • `read_dtcs` • `clear_dtcs` • `live_start` • `live_stop` • `diagnose` • `config_get` • `config_set` • `restart`
 
-## 2. AI Diagnostic Microservice REST API
+```json
+// Request Example (FFE3 Write, terminated by '\n')
+{"cmd":"live_start","interval_ms":200}
 
-### `POST /api/v1/diagnose`
-Accepts raw diagnostic scan payload and executes the 4-tier hybrid AI pipeline.
+// Live Telemetry Push (FFE1 Notify, terminated by '\n')
+{
+  "type": "live_data",
+  "rpm": 2150,
+  "speed": 65,
+  "coolant_temp": 92.0,
+  "battery_v": 14.1,
+  "engine_load": 41.0,
+  "throttle": 24.0,
+  "maf": 14.2,
+  "stft_b1": 1.8,
+  "ltft_b1": 2.4
+}
 
-#### Request Headers
-```http
-Content-Type: application/json
-Authorization: Bearer <Firebase_ID_Token>
+// DTC Read Response (FFE3 Notify)
+{"cmd":"read_dtcs","ok":true,"dtcs":[{"code":"P0301","status":"stored","description":"Cylinder 1 Misfire Detected"}]}
 ```
 
-#### Request Body
+> **Simulator Scenarios Mapping:** When running without physical hardware, `MockObdDataSource` models these same `telemetry` & `dtcs` payloads and aligns presets with `/api/scenarios`.
+
+---
+
+## 2. Cloud Hybrid AI Diagnostic Engine (Vercel)
+
+**Base URL:** `https://obd-ai-engine.vercel.app` (configured via `AppEnv.aiEngineBaseUrl`)  
+**Client:** `lib/core/network/ai_engine_client.dart` (`Dio` JSON client with optional `Authorization: Bearer <supabase_jwt>`)
+
+### Available Endpoints (Verified Live OpenAPI)
+
+| Method | Path | Purpose | App Consumer |
+|---|---|---|---|
+| `GET` | `/api/health` | Engine liveness & active `llm_provider` (`{"ok":true,"llm_provider":...}`) | `AiEngineClient` / `AiDiagnosticDataSource` |
+| `GET` | `/api/scenarios` | 16 built-in test & diagnostic fault scenarios (AR/EN titles, DTCs, sample values) | `AiDiagnosticDataSource` / `MockObdDataSource` / Simulation UI |
+| `POST` | `/api/analyze` | 4-Tier Hybrid AI synthesis (`RuleEngine` + ML Anomaly + RAG + LLM explanation) | `AiDiagnosticDataSource` |
+| `POST` | `/api/diagnose` | Full hardware/session diagnostic summary endpoint | Optional server diagnostics |
+| `POST` | `/api/connect` / `/api/disconnect` / `/api/status` | Server-side session & virtual dongle status endpoints | Diagnostic backend tooling |
+| `GET` | `/api/live` / `/api/dtcs` / `/api/clear_dtcs` | Server-side simulator endpoints | Backend/Postman harness |
+
+### `POST /api/analyze` Payload & Response
+
+**Request Payload:**
 ```json
 {
   "vehicle": {
-    "vin": "JTDBR32E220194821",
     "make": "Toyota",
     "model": "Corolla",
     "year": 2021,
-    "odometerKm": 48500
+    "mileage": 64200
   },
-  "activeDtcs": ["P0301"],
-  "freezeFrame": {
-    "rpm": 2150.0,
-    "speedKmH": 68.0,
-    "coolantTempC": 94.0,
-    "engineLoadPercent": 58.5,
-    "shortTermFuelTrim": 7.8,
-    "longTermFuelTrim": 14.2
-  },
-  "liveTelemetrySnapshot": {
-    "batteryVoltage": 14.1,
-    "intakeAirTempC": 32.0,
-    "mafRateGs": 18.4
-  }
+  "dtcs": ["P0301", "P0171"],
+  "samples": [
+    {
+      "rpm": 2150,
+      "speed": 65,
+      "coolant_temp": 94.0,
+      "battery_v": 14.1,
+      "engine_load": 42.0,
+      "throttle": 23.0,
+      "maf": 12.8,
+      "stft_b1": 4.2,
+      "ltft_b1": 8.5,
+      "iat": 34.0,
+      "map_kpa": 48.0,
+      "timing_adv": 14.5
+    }
+  ],
+  "sample_interval": 0.25,
+  "displacement_liters": 1.8,
+  "lang": "ar"
 }
 ```
 
-#### Response Body (`200 OK`)
-```json
-{
-  "status": "success",
-  "reportId": "rpt_99381029",
-  "severity": "WARNING",
-  "overallHealthScore": 76,
-  "explanation": "Cylinder 1 misfire detected under cruising load with slightly elevated positive fuel trim.",
-  "rankedCauses": [
-    {"cause": "Degraded Ignition Coil #1", "probabilityPercent": 65},
-    {"cause": "Worn Iridium Spark Plug", "probabilityPercent": 25},
-    {"cause": "Partially restricted fuel injector", "probabilityPercent": 10}
-  ],
-  "recommendedNextAction": "Perform resistance test on Coil #1 or swap with Cylinder #2.",
-  "confidenceScore": 0.88,
-  "isUncertain": false,
-  "retrievedKnowledgeSources": [
-    "Toyota Service Manual 2021 2ZR-FAE Section 04: Ignition System",
-    "SAE J2012 Diagnostic Standard: P0300 Series Guidelines"
-  ],
-  "costEstimation": {
-    "minUsd": 75.0,
-    "maxUsd": 160.0,
-    "currency": "USD"
-  }
-}
-```
+**Response Contract:**
+Parsed by `AiDiagnosticDataSource` into `AiAnalyzeResponse` (`summary`, `rankedCauses` with calibrated probabilities, `nextSteps`, `ruleFindings`, `retrieved`, `evidenceIds`, `ml`, `severityOverride`).
 
 ---
 
-## 3. Service Center & Booking API
+## 3. Supabase Direct API (`Auth`, `PostgREST`, `Storage`)
 
-### `GET /api/v1/service-centers/nearby`
-Queries nearby workshops filtered by vehicle make compatibility and GPS distance.
+**Project Base URL:** `https://euekmlrxktgywjdzclvl.supabase.co` (`AppEnv.supabaseUrl`)
 
-#### Query Parameters
-- `lat` (float): Latitude (e.g. `30.0583`)
-- `lng` (float): Longitude (e.g. `31.4922`)
-- `radiusKm` (int, default `25`): Search radius in kilometers
-- `make` (string): Vehicle brand (e.g. `Toyota`)
+| Service | Usage in App | Notes |
+|---|---|---|
+| **Supabase Auth (`/auth/v1`)** | `signInWithPassword`, `signUp`, OTP / recovery emails, `updateUser` (`full_name`, `phone`), `signOut` | Deep links: `obdvision://login-callback`, `obdvision://reset-password`. Email provider enabled; Google OAuth disabled unless enabled in dashboard. |
+| **PostgREST (`/rest/v1`)** | Authenticated CRUD queries secured by Row Level Security (RLS) using the logged-in user's JWT | Tables documented in `docs/DATABASE_SCHEMA.md` (`Vehicles`, `ServiceBookings`, `DiagnosticReports`, `SupportMessages`, `ContactRequests`, `ServiceCenters`). |
+| **Supabase Storage (`/storage/v1`)** | `'reports'` bucket for PDF diagnostic exports & attachment uploads | Authenticated per-user folder policies. |
 
-#### Response Body (`200 OK`)
-```json
-{
-  "centers": [
-    {
-      "id": "center_cairo_elrehab_01",
-      "name": "Apex Precision Automotive",
-      "distanceKm": 3.4,
-      "rating": 4.8,
-      "reviewCount": 142,
-      "address": "Rehab City Mall 2, Workshop Zone, Cairo",
-      "estimatedCostForReport": {"minUsd": 80.0, "maxUsd": 150.0}
-    }
-  ]
-}
-```
+> **Offline Fail-Safe Rule:** If Vercel AI (`POST /api/analyze`) or network connectivity fails during a scan, the app records `isAiAvailable = false`, displays scanned DTCs + deterministic `RuleEngine` findings only, suppresses fabricated cause lists / `AiInferenceBadge`, and renders an explicit offline retry banner.

@@ -7,7 +7,7 @@ import '../models/user_model.dart';
 import 'auth_error_translator.dart';
 import 'auth_remote_datasource.dart';
 
-/// Real Supabase Auth implementation following `AUTH_API.md` and
+/// Real Supabase Auth implementation following `docs/API_SPEC.md` and
 /// `supabase-flutter-auth-setup` guidelines.
 class SupabaseAuthRemoteDataSource implements IAuthRemoteDataSource {
   final SupabaseClient _client;
@@ -52,7 +52,7 @@ class SupabaseAuthRemoteDataSource implements IAuthRemoteDataSource {
     final response = await _client.auth.signUp(
       email: email.trim().toLowerCase(),
       password: password,
-      emailRedirectTo: kIsWeb ? null : AppEnv.resetPasswordRedirectUrl,
+      emailRedirectTo: kIsWeb ? null : AppEnv.loginCallbackUrl,
       data: {
         'full_name': fullName.trim(),
         if (cleanPhone != null && cleanPhone.isNotEmpty) 'phone': cleanPhone,
@@ -114,21 +114,13 @@ class SupabaseAuthRemoteDataSource implements IAuthRemoteDataSource {
   }
 
   @override
-  Future<UserModel> signInWithFacebook() async {
-    throw const LocalizedAuthException(
-      en: 'Facebook sign-in is coming soon.',
-      ar: 'تسجيل الدخول عبر فيسبوك غير متاح حالياً.',
-    );
-  }
-
-  @override
   Future<void> requestPasswordReset({required String email}) async {
     final normalizedEmail = email.trim().toLowerCase();
 
-    final exists = await _client.rpc(
+    final exists = await _client.rpc<bool>(
       'email_is_registered',
       params: {'check_email': normalizedEmail},
-    ) as bool;
+    );
 
     if (!exists) {
       throw const LocalizedAuthException(

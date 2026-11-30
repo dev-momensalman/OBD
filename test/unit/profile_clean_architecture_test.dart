@@ -4,7 +4,6 @@ import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/profile/data/datasources/profile_remote_datasource.dart';
 import 'package:obd_vision/features/profile/data/repositories/profile_repository_impl.dart';
 import 'package:obd_vision/features/profile/domain/entities/user_profile_entity.dart';
-import 'package:obd_vision/features/profile/domain/usecases/get_user_profile_usecase.dart';
 import 'package:obd_vision/features/profile/presentation/bloc/profile_cubit.dart';
 import 'package:obd_vision/features/profile/presentation/bloc/profile_state.dart';
 
@@ -12,30 +11,28 @@ void main() {
   group('Profile Clean Architecture Isolation', () {
     late MockProfileRemoteDataSource dataSource;
     late ProfileRepositoryImpl repository;
-    late GetUserProfileUseCase useCase;
     late ProfileCubit cubit;
 
     setUp(() {
       dataSource = MockProfileRemoteDataSource();
       repository = ProfileRepositoryImpl(dataSource);
-      useCase = GetUserProfileUseCase(repository);
-      cubit = ProfileCubit(useCase);
+      cubit = ProfileCubit(repository);
     });
 
     tearDown(() {
       cubit.close();
     });
 
-    test('UseCase loads UserProfileEntity with expected vehicle and serial', () async {
-      final result = await useCase();
+    test('Repository loads UserProfileEntity with expected vehicle and serial', () async {
+      final result = await repository.getUserProfile();
 
       expect(result.isSuccess, isTrue);
       final Success<UserProfileEntity, Failure> successResult =
           result as Success<UserProfileEntity, Failure>;
       final profile = successResult.data;
-      expect(profile.username, equals('momen salman'));
+      expect(profile.username, equals('obd_driver'));
       expect(profile.vehicleName, equals('Corolla 2018'));
-      expect(profile.deviceSerial, contains('CPH2325'));
+      expect(profile.deviceSerial, equals('OBD-II v2.4'));
     });
 
     test('ProfileCubit loads and emits ProfileLoaded state successfully', () async {
@@ -43,7 +40,7 @@ void main() {
 
       expect(cubit.state, isA<ProfileLoaded>());
       final loaded = cubit.state as ProfileLoaded;
-      expect(loaded.profile.displayName, equals('momen salman'));
+      expect(loaded.profile.displayName, equals('OBD Driver'));
     });
   });
 }

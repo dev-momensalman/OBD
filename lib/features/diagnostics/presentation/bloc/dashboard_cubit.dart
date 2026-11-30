@@ -2,40 +2,37 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/connection_status.dart';
-import 'package:obd_vision/features/diagnostics/domain/usecases/stream_live_telemetry_usecase.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
+import 'package:obd_vision/features/diagnostics/domain/repositories/i_obd_repository.dart';
 import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_scan_usecase.dart';
-import 'package:obd_vision/features/diagnostics/domain/usecases/get_connection_status_usecase.dart';
 import 'dashboard_state.dart';
 
 class DashboardCubit extends Cubit<DashboardState> {
-  final StreamLiveTelemetryUseCase _streamLiveTelemetryUseCase;
+  final IObdRepository _obdRepository;
   final RunDiagnosticScanUseCase _runDiagnosticScanUseCase;
-  final GetConnectionStatusUseCase _getConnectionStatusUseCase;
-  
-  StreamSubscription? _telemetrySub;
-  StreamSubscription? _connectionSub;
+
+  StreamSubscription<TelemetrySnapshot>? _telemetrySub;
+  StreamSubscription<ConnectionStatus>? _connectionSub;
   DateTime? _sessionStartedAt;
 
   DashboardCubit({
-    required StreamLiveTelemetryUseCase streamLiveTelemetryUseCase,
+    required IObdRepository obdRepository,
     required RunDiagnosticScanUseCase runDiagnosticScanUseCase,
-    required GetConnectionStatusUseCase getConnectionStatusUseCase,
-  })  : _streamLiveTelemetryUseCase = streamLiveTelemetryUseCase,
+  })  : _obdRepository = obdRepository,
         _runDiagnosticScanUseCase = runDiagnosticScanUseCase,
-        _getConnectionStatusUseCase = getConnectionStatusUseCase,
         super(const DashboardState()) {
     _initStreams();
   }
 
   void _initStreams() {
-    _connectionSub = _getConnectionStatusUseCase().listen((status) {
+    _connectionSub = _obdRepository.connectionStatusStream.listen((status) {
       if (status == ConnectionStatus.disconnected) {
         _sessionStartedAt = null;
       }
       emit(state.copyWith(connectionStatus: status));
     });
 
-    _telemetrySub = _streamLiveTelemetryUseCase().listen((snapshot) {
+    _telemetrySub = _obdRepository.streamLiveTelemetry().listen((snapshot) {
       final startedAt = _sessionStartedAt ??= snapshot.timestamp;
       final elapsedSeconds = snapshot.timestamp.difference(startedAt).inSeconds;
       final nextDuration =
@@ -53,10 +50,11 @@ class DashboardCubit extends Cubit<DashboardState> {
   }
 
   Future<void> runFullDiagnosticScan() async {
-    emit(state.copyWith(scanStatus: ScanStatus.scanning, errorMessage: null));
-    
-    final result = await _runDiagnosticScanUseCase();
+    emit(state.copyWith(scanStatus: ScanStatus.scanning, clearError: true));
 
+    final result = await _runDiagnosticScanUseCase(
+      liveSnapshot: state.telemetry,
+    );
     switch (result) {
       case Success(data: final report):
         emit(state.copyWith(
@@ -71,6 +69,26 @@ class DashboardCubit extends Cubit<DashboardState> {
     }
   }
 
+  Future<bool> toggleConnectionMode({required bool usePhysicalBle}) async {
+    emit(state.copyWith(clearError: true));
+    final result = await _obdRepository.toggleConnection(
+      usePhysicalBle: usePhysicalBle,
+    );
+    return switch (result) {
+      Success() => () {
+          emit(state.copyWith(isSimulatedMode: !usePhysicalBle));
+          return true;
+        }(),
+      Err(error: final failure) => () {
+          emit(state.copyWith(
+            isSimulatedMode: true,
+            errorMessage: failure.message,
+          ));
+          return false;
+        }(),
+    };
+  }
+
   void clearSession() {
     _sessionStartedAt = null;
     emit(DashboardState(
@@ -81,9 +99,9 @@ class DashboardCubit extends Cubit<DashboardState> {
   }
 
   @override
-  Future<void> close() {
-    _telemetrySub?.cancel();
-    _connectionSub?.cancel();
+  Future<void> close() async {
+    await _telemetrySub?.cancel();
+    await _connectionSub?.cancel();
     return super.close();
   }
 }

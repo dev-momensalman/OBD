@@ -32,6 +32,41 @@ class PidDecoder {
     return (byteA * 100.0) / 255.0;
   }
 
+  /// Mode 01 PID 06 / 07: Short / Long Term Fuel Trim in %
+  /// Formula: (A - 128) * 100 / 128
+  static double decodeFuelTrim(int byteA) {
+    return ((byteA - 128) * 100.0) / 128.0;
+  }
+
+  /// Mode 01 PID 11: Throttle Position in %
+  /// Formula: A * 100 / 255
+  static double decodeThrottlePosition(int byteA) {
+    return (byteA * 100.0) / 255.0;
+  }
+
+  /// Mode 01 PID 10: Mass Air Flow (MAF) Rate in g/s
+  /// Formula: ((A * 256) + B) / 100
+  static double decodeMaf(int byteA, int byteB) {
+    return ((byteA * 256) + byteB) / 100.0;
+  }
+
+  /// Mode 01 PID 0F: Intake Air Temperature (IAT) in °C
+  /// Formula: A - 40
+  static double decodeIntakeAirTemp(int byteA) {
+    return (byteA - 40).toDouble();
+  }
+
+  /// Mode 01 PID 0B: Intake Manifold Absolute Pressure (MAP) in kPa
+  static double decodeMapKpa(int byteA) {
+    return byteA.toDouble();
+  }
+
+  /// Mode 01 PID 0E: Timing Advance in degrees before TDC
+  /// Formula: (A - 128) / 2
+  static double decodeTimingAdvance(int byteA) {
+    return (byteA - 128) / 2.0;
+  }
+
   /// Decode 2-byte DTC hex into standard SAE alphanumeric string (e.g. P0301)
   static String decodeDtc(int byteA, int byteB) {
     final typeBits = (byteA >> 6) & 0x03;

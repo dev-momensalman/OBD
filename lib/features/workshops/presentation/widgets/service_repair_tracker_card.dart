@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/injection_container.dart' as di;
 import '../../../../core/constants/app_routes.dart';
 import '../../domain/entities/service_center_entity.dart';
 import '../utils/service_center_l10n.dart';
@@ -13,8 +13,7 @@ class ServiceRepairTrackerCard extends StatelessWidget {
   const ServiceRepairTrackerCard({super.key});
 
   Map<String, dynamic>? _readActiveBooking() {
-    if (!di.sl.isRegistered<AppPreferences>()) return null;
-    final raw = di.sl<AppPreferences>().savedActiveBookingJson;
+    final raw = slOrNull<AppPreferences>()?.savedActiveBookingJson;
     if (raw == null || raw.isEmpty) return null;
     try {
       return jsonDecode(raw) as Map<String, dynamic>;

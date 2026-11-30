@@ -2,6 +2,7 @@ import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import '../entities/user_entity.dart';
 import '../repositories/i_auth_repository.dart';
+import '../validators/auth_validators.dart';
 
 class SignUpWithEmailUseCase {
   final IAuthRepository _repository;
@@ -22,27 +23,23 @@ class SignUpWithEmailUseCase {
       ));
     }
 
-    final trimmedEmail = email.trim().toLowerCase();
-    final emailRegex = RegExp(r'^[\w\-.+]+@([\w-]+\.)+[\w-]{2,}$');
-    if (trimmedEmail.isEmpty || !emailRegex.hasMatch(trimmedEmail)) {
-      return Err(AuthFailure(
-        isArabic
-            ? 'من فضلك أدخل بريداً إلكترونياً صحيحاً'
-            : 'Please enter a valid email address',
-      ));
-    }
+    final emailError = AuthValidators.validateEmail(
+      email,
+      isArabic: isArabic,
+      emptyAsInvalidFormat: true,
+    );
+    if (emailError != null) return Err(AuthFailure(emailError));
 
-    if (password.length < 8) {
-      return Err(AuthFailure(
-        isArabic
-            ? 'الباسوورد لازم يكون 8 حروف على الأقل'
-            : 'Password must be at least 8 characters',
-      ));
-    }
+    final passwordError = AuthValidators.validatePassword(
+      password,
+      minLength: 8,
+      isArabic: isArabic,
+    );
+    if (passwordError != null) return Err(AuthFailure(passwordError));
 
     return _repository.signUpWithEmail(
       fullName: trimmedName,
-      email: trimmedEmail,
+      email: email.trim().toLowerCase(),
       password: password,
       phone: phone?.trim(),
     );

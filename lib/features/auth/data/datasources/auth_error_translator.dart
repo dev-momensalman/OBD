@@ -21,7 +21,7 @@ class OAuthPendingException extends LocalizedAuthException {
 }
 
 /// Translates Supabase AuthException messages into clean user-facing strings
-/// matching backend `AUTH_API.md` §7 guidelines in both Arabic and English.
+/// following `docs/API_SPEC.md` guidelines in both Arabic and English.
 String translateAuthErrorMessage(String rawMessage, {required bool isArabic}) {
   final msg = rawMessage.toLowerCase();
 

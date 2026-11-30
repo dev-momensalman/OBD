@@ -4,8 +4,7 @@ import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import 'package:obd_vision/core/constants/app_assets.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
-import 'package:obd_vision/features/onboarding/domain/models/onboarding_model.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 
 import '../widgets/onboarding_bottom_controls.dart';
 import '../widgets/onboarding_card.dart';
@@ -47,28 +46,10 @@ class _OnboardingPageState extends State<OnboardingPage>
   bool _isMorphing = false;
   Offset _circleCenter = Offset.zero;
 
-  static const List<OnboardingModel> _pages = [
-    OnboardingModel(
-      title: 'Turn Vehicle Data Into Smart Insights',
-      description:
-          'Let AI analyze your car’s data, uncover potential issues, and guide you toward the next step.',
-      imagePath: AppAssets.onboarding1Illustration,
-      buttonText: 'Next',
-    ),
-    OnboardingModel(
-      title: 'See Your Car’s Story in Real Time',
-      description:
-          'Monitor live vehicle data and stay connected to what’s happening under the hood.',
-      imagePath: AppAssets.onboarding2Illustration,
-      buttonText: 'Next',
-    ),
-    OnboardingModel(
-      title: 'Connect, Discover, Understand',
-      description:
-          'Plug into your vehicle’s OBD port and unlock the data your car has to tell you.',
-      imagePath: AppAssets.onboarding3Illustration,
-      buttonText: 'Get Started',
-    ),
+  static const List<String> _slideAssets = [
+    AppAssets.onboarding1Illustration,
+    AppAssets.onboarding2Illustration,
+    AppAssets.onboarding3Illustration,
   ];
 
   @override
@@ -122,7 +103,7 @@ class _OnboardingPageState extends State<OnboardingPage>
   }
 
   void _onNext() {
-    if (_currentIndex < _pages.length - 1) {
+    if (_currentIndex < _slideAssets.length - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeInOutCubic,
@@ -159,8 +140,7 @@ class _OnboardingPageState extends State<OnboardingPage>
   }
 
   void _finish() {
-    final prefs = widget.preferences ??
-        (di.sl.isRegistered<AppPreferences>() ? di.sl<AppPreferences>() : null);
+    final prefs = widget.preferences ?? slOrNull<AppPreferences>();
     prefs?.setHasSeenOnboarding(true);
 
     if (widget.onFinished != null) {
@@ -219,10 +199,9 @@ class _OnboardingPageState extends State<OnboardingPage>
                 Expanded(
                   child: PageView.builder(
                     controller: _pageController,
-                    itemCount: _pages.length,
+                    itemCount: _slideAssets.length,
                     onPageChanged: (index) => setState(() => _currentIndex = index),
                     itemBuilder: (context, index) {
-                      final page = _pages[index];
                       return SingleChildScrollView(
                         physics: const ClampingScrollPhysics(),
                         child: Padding(
@@ -232,8 +211,8 @@ class _OnboardingPageState extends State<OnboardingPage>
                             children: [
                               const SizedBox(height: 8),
                               OnboardingCard(
-                                imagePath: page.imagePath,
-                                showSkip: _currentIndex < _pages.length - 1,
+                                imagePath: _slideAssets[index],
+                                showSkip: _currentIndex < _slideAssets.length - 1,
                                 onSkip: _finish,
                                 scale: scale,
                                 maxHeight: 417.0 * scale,
@@ -276,8 +255,8 @@ class _OnboardingPageState extends State<OnboardingPage>
                   ),
                 ),
                 OnboardingBottomControls(
-                  isLastPage: _currentIndex == _pages.length - 1,
-                  pageCount: _pages.length,
+                  isLastPage: _currentIndex == _slideAssets.length - 1,
+                  pageCount: _slideAssets.length,
                   currentIndex: _currentIndex,
                   scale: scale,
                   onNext: _onNext,

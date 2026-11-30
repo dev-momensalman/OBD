@@ -1,14 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:obd_vision/core/services/app_preferences.dart';
-import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/features/workshops/presentation/utils/service_center_l10n.dart';
-import 'package:obd_vision/features/diagnostics/presentation/widgets/dashboard_cubit_scope.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
-import 'package:obd_vision/features/vehicle/presentation/bloc/vehicle_cubit.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:obd_vision/core/services/app_preferences.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
+import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/features/diagnostics/presentation/widgets/dashboard_cubit_scope.dart';
+import 'package:obd_vision/features/workshops/presentation/utils/service_center_l10n.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../injection_container.dart' as di;
 import '../../../diagnostics/presentation/bloc/dashboard_cubit.dart';
 import '../../../diagnostics/presentation/bloc/dashboard_state.dart';
 import '../../../diagnostics/presentation/pages/cockpit_hud_page.dart';
@@ -72,47 +70,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  String _activeVehicleName(BuildContext context) {
-    try {
-      final current = context.watch<VehicleCubit>().state.activeVehicle;
-      if (current != null) return current.name;
-    } catch (_) {}
-    if (di.sl.isRegistered<VehicleCubit>()) {
-      return di.sl<VehicleCubit>().state.activeVehicle?.name ?? 'Corolla 2018';
-    }
-    return 'Corolla 2018';
-  }
-
-  String _activeDistanceUnit(BuildContext context) {
-    try {
-      return context.watch<SettingsCubit>().state.distanceUnit;
-    } catch (_) {}
-    if (di.sl.isRegistered<SettingsCubit>()) {
-      return di.sl<SettingsCubit>().state.distanceUnit;
-    }
-    return 'km';
-  }
-
-  String _activeTempUnit(BuildContext context) {
-    try {
-      return context.watch<SettingsCubit>().state.tempUnit;
-    } catch (_) {}
-    if (di.sl.isRegistered<SettingsCubit>()) {
-      return di.sl<SettingsCubit>().state.tempUnit;
-    }
-    return '°C';
-  }
-
   @override
   Widget build(BuildContext context) {
     return DashboardCubitScope(
-      create: () => di.sl.isRegistered<DashboardCubit>()
-          ? di.sl<DashboardCubit>()
-          : DashboardCubit(
-              streamLiveTelemetryUseCase: di.sl(),
-              runDiagnosticScanUseCase: di.sl(),
-              getConnectionStatusUseCase: di.sl(),
-            ),
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         body: Stack(
@@ -150,6 +110,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHomeDashboard() {
+    final settings = watchSettingsState(context);
+    final vehicleName = watchActiveVehicleName(context);
+
     return BlocBuilder<DashboardCubit, DashboardState>(
       builder: (context, state) {
         final telemetry = state.telemetry;
@@ -159,31 +122,34 @@ class _HomePageState extends State<HomePage> {
         final isConnected = state.isConnected;
         final healthScore = state.latestReport?.vehicleHealthScore ?? 86;
 
-        return SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Vehicle Header (Corolla 2018 + Dynamic OBD-II connection status)
-              HomeHeader(
-                vehicleName: _activeVehicleName(context),
-                connectionText: isConnected
-                    ? context.l10n.connectedObdLabel
-                    : context.l10n.connectingObdLabel,
-                isConnected: isConnected,
-                onVehicleTap: () {
-                  Navigator.of(context).pushNamed(AppRoutes.myVehicle);
-                },
-                onBluetoothTap: () {
-                  Navigator.of(context).pushNamed(AppRoutes.myDevice);
-                },
-                onNotificationsTap: () {
-                  Navigator.of(context).pushNamed(AppRoutes.notifications);
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // 2. System Health & Alert Card (Calculated from RuleEngine)
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Fixed Vehicle Header (pinned above scrollable content)
+            HomeHeader(
+              vehicleName: vehicleName,
+              connectionText: isConnected
+                  ? context.l10n.connectedObdLabel
+                  : context.l10n.connectingObdLabel,
+              isConnected: isConnected,
+              onVehicleTap: () {
+                Navigator.of(context).pushNamed(AppRoutes.myVehicle);
+              },
+              onBluetoothTap: () {
+                Navigator.of(context).pushNamed(AppRoutes.myDevice);
+              },
+              onNotificationsTap: () {
+                Navigator.of(context).pushNamed(AppRoutes.notifications);
+              },
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 2. System Health & Alert Card (Calculated from RuleEngine)
               SystemHealthCard(
                 healthScore: healthScore,
                 warningTitle: (state.latestReport != null &&
@@ -205,8 +171,8 @@ class _HomePageState extends State<HomePage> {
                 speedKmH: telemetry?.vehicleSpeedKmH ?? 0.0,
                 engineRpm: rpm,
                 coolantTemp: coolant,
-                tempUnit: _activeTempUnit(context),
-                distanceUnit: _activeDistanceUnit(context),
+                tempUnit: settings.tempUnit,
+                distanceUnit: settings.distanceUnit,
                 alternatorVoltage: voltage,
                 maxSpeedKmH: state.maxSpeedKmH,
                 sessionDuration: state.sessionDuration,
@@ -217,13 +183,15 @@ class _HomePageState extends State<HomePage> {
                   Navigator.of(context).pushNamed(AppRoutes.liveData);
                 },
                 onOpenFullscreen: () {
-                  final dashboardCubit = context.read<DashboardCubit>();
+                  final dashboardCubit = context.readOrNull<DashboardCubit>();
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => BlocProvider<DashboardCubit>.value(
-                        value: dashboardCubit,
-                        child: const CockpitHudPage(),
-                      ),
+                      builder: (_) => dashboardCubit != null
+                          ? BlocProvider<DashboardCubit>.value(
+                              value: dashboardCubit,
+                              child: const CockpitHudPage(),
+                            )
+                          : const CockpitHudPage(),
                     ),
                   );
                 },
@@ -244,13 +212,11 @@ class _HomePageState extends State<HomePage> {
               Builder(
                 builder: (context) {
                   Map<String, dynamic>? booking;
-                  if (di.sl.isRegistered<AppPreferences>()) {
-                    final raw = di.sl<AppPreferences>().savedActiveBookingJson;
-                    if (raw != null && raw.isNotEmpty) {
-                      try {
-                        booking = jsonDecode(raw) as Map<String, dynamic>;
-                      } catch (_) {}
-                    }
+                  final raw = slOrNull<AppPreferences>()?.savedActiveBookingJson;
+                  if (raw != null && raw.isNotEmpty) {
+                    try {
+                      booking = jsonDecode(raw) as Map<String, dynamic>;
+                    } catch (_) {}
                   }
                   final centerName = booking?['centerName'] as String?;
                   final schedule = booking?['schedule'] as String?;
@@ -268,9 +234,12 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
 
-              const SizedBox(height: 120),
-            ],
-          ),
+                    const SizedBox(height: 120),
+                  ],
+                ),
+              ),
+            ),
+          ],
         );
       },
     );

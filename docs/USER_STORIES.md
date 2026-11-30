@@ -14,7 +14,7 @@
 - **Acceptance Criteria:**
   - *Given* I am authenticated in the application,
   - *When* I navigate to "My Garage" and input my vehicle details (e.g., 2021 Toyota Corolla 1.8L),
-  - *Then* the car profile is saved in Firestore and designated as the active vehicle.
+  - *Then* the car profile is saved in Supabase (`Vehicles`) / local persistence and designated as the active vehicle.
 
 ### US-002: Pair OBD-II Bluetooth Dongle
 - **As a** Vehicle Owner,  
@@ -24,7 +24,7 @@
   - *Given* my Bluetooth adapter is plugged into the OBD-II port with ignition ON,
   - *When* I tap "Connect Scanner" in the app,
   - *Then* the app scans for BLE peripherals, displays discovered devices with RSSI signal strength, and bonds upon tap.
-  - *Then* the app verifies ELM327 protocol handshake (`ATZ`, `ATE0`, `0100`) and shows "Connected & Ready".
+  - *Then* the app verifies the ESP32 BLE `0000FFE0` handshake (`connect`, `status`) and shows "Connected & Ready".
 
 ---
 
@@ -89,7 +89,7 @@
 - **Acceptance Criteria:**
   - *Given* I select a workshop, date, and timeslot,
   - *When* I confirm the booking,
-  - *Then* a digital Work Order is created in Firestore with status "Scheduled".
+  - *Then* a digital `ServiceBooking` is created in Supabase with status "Scheduled".
   - *Then* I can track repair progress in real time ("Diagnosing" ➔ "Awaiting Approval" ➔ "In Progress" ➔ "Completed").
 
 ---

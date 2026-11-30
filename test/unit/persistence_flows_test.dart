@@ -10,12 +10,10 @@ import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
 import 'package:obd_vision/features/history/data/datasources/history_remote_datasource.dart';
 import 'package:obd_vision/features/history/data/repositories/history_repository_impl.dart';
-import 'package:obd_vision/features/history/domain/usecases/get_diagnostic_history_usecase.dart';
 import 'package:obd_vision/features/history/presentation/bloc/history_cubit.dart';
 import 'package:obd_vision/features/history/presentation/bloc/history_state.dart';
 import 'package:obd_vision/features/profile/data/datasources/profile_remote_datasource.dart';
 import 'package:obd_vision/features/profile/data/repositories/profile_repository_impl.dart';
-import 'package:obd_vision/features/profile/domain/usecases/get_user_profile_usecase.dart';
 import 'package:obd_vision/features/profile/presentation/bloc/profile_cubit.dart';
 import 'package:obd_vision/features/profile/presentation/bloc/profile_state.dart';
 import 'package:obd_vision/features/vehicle/domain/entities/vehicle_entity.dart';
@@ -59,9 +57,8 @@ void main() {
       final sp = await SharedPreferences.getInstance();
       final prefs = AppPreferences(sp);
       final repo = ProfileRepositoryImpl(MockProfileRemoteDataSource());
-      final useCase = GetUserProfileUseCase(repo);
 
-      final cubit1 = ProfileCubit(useCase, profileRepository: repo, preferences: prefs);
+      final cubit1 = ProfileCubit(repo, preferences: prefs);
       await cubit1.updateProfile(
         firstName: 'Ahmed',
         lastName: 'Ali',
@@ -69,7 +66,7 @@ void main() {
       );
       await cubit1.close();
 
-      final cubit2 = ProfileCubit(useCase, profileRepository: repo, preferences: prefs);
+      final cubit2 = ProfileCubit(repo, preferences: prefs);
       await cubit2.fetchProfile();
       expect(cubit2.state, isA<ProfileLoaded>());
       final loaded = cubit2.state as ProfileLoaded;
@@ -86,9 +83,8 @@ void main() {
       final sp = await SharedPreferences.getInstance();
       final prefs = AppPreferences(sp);
       final repo = HistoryRepositoryImpl(MockHistoryRemoteDataSource());
-      final useCase = GetDiagnosticHistoryUseCase(repo);
 
-      final cubit1 = HistoryCubit(useCase, preferences: prefs);
+      final cubit1 = HistoryCubit(repo, preferences: prefs);
       cubit1.recordScanReport(
         DiagnosticReport(
           id: 'scan_persist_1',
@@ -120,7 +116,7 @@ void main() {
       );
       await cubit1.close();
 
-      final cubit2 = HistoryCubit(useCase, preferences: prefs);
+      final cubit2 = HistoryCubit(repo, preferences: prefs);
       await cubit2.fetchHistory();
       final loaded = cubit2.state as HistoryLoaded;
       expect(loaded.logs.any((l) => l.id == 'scan_persist_1'), isTrue);

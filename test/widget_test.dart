@@ -1,12 +1,12 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obd_vision/core/theme/app_theme.dart';
 import 'package:obd_vision/features/diagnostics/data/datasources/mock_obd_datasource.dart';
+import 'package:obd_vision/features/home/presentation/pages/home_page.dart';
+import 'package:obd_vision/features/home/presentation/widgets/cockpit_cluster_view.dart';
 import 'package:obd_vision/injection_container.dart' as di;
-import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
-import 'package:obd_vision/features/diagnostics/presentation/pages/home_cockpit_page.dart';
+import 'package:obd_vision/l10n/app_localizations.dart';
 
 void main() {
   setUp(() async {
@@ -15,30 +15,27 @@ void main() {
   });
 
   tearDown(() async {
+    if (di.sl.isRegistered<MockObdDataSource>()) {
+      di.sl<MockObdDataSource>().stopSimulation();
+    }
     await di.sl.reset();
   });
 
-  testWidgets('Cockpit Dashboard smoke test', (WidgetTester tester) async {
+  testWidgets('Home Dashboard smoke test with light theme', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: BlocProvider(
-          create: (_) => di.sl<DashboardCubit>(),
-          child: const HomeCockpitPage(),
-        ),
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const HomePage(),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    // Verify Cockpit AppBar and Gauges render
-    expect(find.text('OBD-II COCKPIT'), findsOneWidget);
-    expect(find.text('TACHOMETER'), findsOneWidget);
-    expect(find.text('SPEEDOMETER'), findsOneWidget);
-    expect(find.text('RUN DIAGNOSTIC SCAN'), findsOneWidget);
-
-    // Explicitly dispose mock timer before test invariants check
-    if (di.sl.isRegistered<MockObdDataSource>()) {
-      di.sl<MockObdDataSource>().dispose();
-    }
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(CockpitClusterView), findsOneWidget);
+    expect(find.text('Run diagnosis'), findsOneWidget);
   });
 }

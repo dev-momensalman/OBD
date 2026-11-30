@@ -59,10 +59,6 @@ class MockAuthRepo implements IAuthRepository {
       const Success(UserEntity(id: '456', email: 'g@test.com'));
 
   @override
-  Future<Result<UserEntity, Failure>> signInWithFacebook() async =>
-      const Success(UserEntity(id: '789', email: 'fb@test.com'));
-
-  @override
   Future<Result<void, Failure>> requestPasswordReset({required String email}) async =>
       shouldSucceed ? const Success(null) : const Err(AuthFailure('Email not registered'));
 

@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../bloc/auth_cubit.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/auth_cubit_scope.dart';
 
 /// OTP Verification Page wired cleanly to Supabase Auth verifyOTP & resend.
 class OtpVerificationPage extends StatelessWidget {
@@ -20,18 +22,7 @@ class OtpVerificationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<AuthCubit>();
-      return _OtpVerificationView(email: email);
-    } catch (_) {
-      if (di.sl.isRegistered<AuthCubit>()) {
-        return BlocProvider<AuthCubit>(
-          create: (_) => di.sl<AuthCubit>(),
-          child: _OtpVerificationView(email: email),
-        );
-      }
-      return _OtpVerificationView(email: email);
-    }
+    return AuthCubitScope(child: _OtpVerificationView(email: email));
   }
 }
 
@@ -219,24 +210,7 @@ class _OtpVerificationViewState extends State<_OtpVerificationView> {
               ),
               const SizedBox(height: 24),
               if (displayError != null) ...[
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
-                  ),
-                  child: Text(
-                    displayError,
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFFDC2626),
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+                AppErrorBanner(message: displayError),
                 const SizedBox(height: 16),
               ],
               Row(
@@ -331,34 +305,32 @@ class _OtpVerificationViewState extends State<_OtpVerificationView> {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<AuthCubit>();
-      return BlocConsumer<AuthCubit, AuthState>(
-        listener: (context, state) {
-          if (state is Authenticated) {
-            Navigator.of(context).pushNamedAndRemoveUntil(
-              AppRoutes.authSuccess,
-              (route) => false,
-            );
-          } else if (state is AuthOtpResent) {
-            AppActions.showSnack(
-              context,
-              context.isArabic
-                  ? 'تمت إعادة إرسال رمز التحقق إلى بريدك'
-                  : 'Verification code resent to ${state.email}',
-            );
-          }
-        },
-        builder: (context, state) {
-          return _buildScaffold(
-            context,
-            isLoading: state is AuthLoading,
-            remoteError: state is AuthError ? state.message : null,
-          );
-        },
-      );
-    } catch (_) {
+    if (context.readOrNull<AuthCubit>() == null) {
       return _buildScaffold(context);
     }
+    return BlocConsumer<AuthCubit, AuthState>(
+      listener: (context, state) {
+        if (state is Authenticated) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.authSuccess,
+            (route) => false,
+          );
+        } else if (state is AuthOtpResent) {
+          AppActions.showSnack(
+            context,
+            context.isArabic
+                ? 'تمت إعادة إرسال رمز التحقق إلى بريدك'
+                : 'Verification code resent to ${state.email}',
+          );
+        }
+      },
+      builder: (context, state) {
+        return _buildScaffold(
+          context,
+          isLoading: state is AuthLoading,
+          remoteError: state is AuthError ? state.message : null,
+        );
+      },
+    );
   }
 }

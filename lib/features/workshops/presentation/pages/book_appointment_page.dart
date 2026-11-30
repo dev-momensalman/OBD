@@ -1,11 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import 'package:obd_vision/features/vehicle/presentation/bloc/vehicle_cubit.dart';
-import 'package:obd_vision/injection_container.dart' as di;
 import '../utils/service_center_l10n.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../domain/entities/service_center_entity.dart';
@@ -341,38 +340,30 @@ class _BookAppointmentPageState extends State<BookAppointmentPage> {
                   height: 52,
                   child: ElevatedButton(
                     onPressed: () {
-                      String? activeVehicleName;
-                      String? activeVehiclePlate;
-                      try {
-                        final v = context.read<VehicleCubit>().state.activeVehicle;
-                        activeVehicleName = v?.name;
-                        activeVehiclePlate = v?.plateNumber;
-                      } catch (_) {
-                        if (di.sl.isRegistered<VehicleCubit>()) {
-                          final v = di.sl<VehicleCubit>().state.activeVehicle;
-                          activeVehicleName = v?.name;
-                          activeVehiclePlate = v?.plateNumber;
-                        }
-                      }
+                      final activeVehicle =
+                          (context.readOrNull<VehicleCubit>() ??
+                                  slOrNull<VehicleCubit>())
+                              ?.state
+                              .activeVehicle;
+                      final activeVehicleName = activeVehicle?.name;
+                      final activeVehiclePlate = activeVehicle?.plateNumber;
                       final schedule = '$selectedDateStr · $_selectedTime';
-                      if (di.sl.isRegistered<AppPreferences>()) {
-                        di.sl<AppPreferences>().setSavedActiveBookingJson(
-                              jsonEncode({
-                                'centerId': center.id,
-                                'centerName': center.name,
-                                'distance': center.distance,
-                                'rating': center.rating,
-                                'reviewsCount': center.reviewsCount,
-                                'workingHours': center.workingHours,
-                                'isOpen': center.isOpen,
-                                'tags': center.tags,
-                                'address': center.address,
-                                'phoneNumber': center.phoneNumber,
-                                'schedule': schedule,
-                                'vehicleName': activeVehicleName ?? 'Corolla 2018',
-                              }),
-                            );
-                      }
+                      slOrNull<AppPreferences>()?.setSavedActiveBookingJson(
+                        jsonEncode({
+                          'centerId': center.id,
+                          'centerName': center.name,
+                          'distance': center.distance,
+                          'rating': center.rating,
+                          'reviewsCount': center.reviewsCount,
+                          'workingHours': center.workingHours,
+                          'isOpen': center.isOpen,
+                          'tags': center.tags,
+                          'address': center.address,
+                          'phoneNumber': center.phoneNumber,
+                          'schedule': schedule,
+                          'vehicleName': activeVehicleName ?? 'Corolla 2018',
+                        }),
+                      );
                       Navigator.of(context).pushNamed(
                         AppRoutes.bookingConfirm,
                         arguments: {

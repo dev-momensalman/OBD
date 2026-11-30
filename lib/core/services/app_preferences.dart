@@ -15,6 +15,7 @@ class AppPreferences {
   static const String keySavedHistoryLogs = 'saved_history_logs_json';
   static const String keySavedNotifications = 'saved_notifications_json';
   static const String keySavedActiveBooking = 'saved_active_booking_json';
+  static const String keySimulationScenario = 'simulation_scenario_key';
 
   final SharedPreferences _prefs;
 
@@ -97,6 +98,12 @@ class AppPreferences {
   Future<bool> setSavedActiveBookingJson(String? json) => json == null
       ? _prefs.remove(keySavedActiveBooking)
       : _prefs.setString(keySavedActiveBooking, json);
+
+  String? get simulationScenarioKey => _prefs.getString(keySimulationScenario);
+
+  Future<bool> setSimulationScenarioKey(String? key) => key == null
+      ? _prefs.remove(keySimulationScenario)
+      : _prefs.setString(keySimulationScenario, key);
 
   Future<void> clearUserSessionData() async {
     await _prefs.remove(keyCachedAuthUser);

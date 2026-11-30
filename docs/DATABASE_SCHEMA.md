@@ -1,137 +1,100 @@
-# 🗄️ DATABASE_SCHEMA.md — Cloud Firestore NoSQL Database Specification
+# 🗄️ DATABASE_SCHEMA.md — Supabase PostgreSQL & Storage Schema
 
-> **Platform:** Google Cloud Firestore (Multi-tenant NoSQL Document Store)  
-> **Source:** SRS §8.2 Platform Entities & Data Requirements
+> **Database Engine:** Supabase PostgreSQL (accessed via PostgREST `/rest/v1`) & Supabase Storage  
+> **Project Reference:** `euekmlrxktgywjdzclvl` (`https://euekmlrxktgywjdzclvl.supabase.co`)  
+> **Security Model:** Row Level Security (RLS) scoped by `auth.uid()`
 
 ---
 
-## 1. Entity-Relationship Overview
+## 1. Entity Relationship Overview
 
 ```mermaid
 erDiagram
-    USERS ||--o{ VEHICLES : owns
-    VEHICLES ||--o{ DIAGNOSTIC_EVENTS : records
-    DIAGNOSTIC_EVENTS ||--|| DIAGNOSTIC_REPORTS : generates
-    DIAGNOSTIC_REPORTS ||--o| WORK_ORDERS : initiates
-    SERVICE_CENTERS ||--o{ WORK_ORDERS : fulfills
-    SERVICE_CENTERS ||--o{ TECHNICIANS : employs
+    AUTH_USERS ||--o{ VEHICLES : owns
+    AUTH_USERS ||--o{ DIAGNOSTIC_REPORTS : creates
+    AUTH_USERS ||--o{ SERVICE_BOOKINGS : books
+    AUTH_USERS ||--o{ SUPPORT_MESSAGES : submits
+    VEHICLES ||--o{ DIAGNOSTIC_REPORTS : subject_of
+    VEHICLES ||--o{ SERVICE_BOOKINGS : serviced_in
+    SERVICE_CENTERS ||--o{ SERVICE_BOOKINGS : receives
 ```
 
 ---
 
-## 2. Firestore Collections & Document Schemas
+## 2. Authentication & Profile (`auth.users` / `AspNetUsers`)
 
-### 2.1 Collection: `users/{userId}`
-Stores user account profiles and role permissions.
-```json
-{
-  "id": "usr_98234123",
-  "fullName": "Ahmed Sallam",
-  "email": "ahmed.sallam@example.com",
-  "phoneNumber": "+201001234567",
-  "role": "VEHICLE_OWNER", // "VEHICLE_OWNER" | "TECHNICIAN" | "WORKSHOP_ADMIN" | "SUPER_ADMIN"
-  "createdAt": "2026-10-13T04:00:00Z",
-  "lastLoginAt": "2026-10-13T04:15:00Z",
-  "activeVehicleId": "veh_toyota_corolla_2021"
-}
-```
+User registration, password reset, and JWT issuance are handled directly by **Supabase Auth** (`supabase_flutter`).
+- Display profile metadata stored in `auth.users.raw_user_meta_data`:
+  - `full_name` (`text`)
+  - `phone` (`text`)
+- Optional synchronized profile projection (`AspNetUsers` / `profiles`) when using unified `.NET` + Supabase schemas:
+  - `Id` (`uuid` / `text`, PK matching `auth.uid()`)
+  - `FullName` (`text`), `Email` (`text`), `PhoneNumber` (`text`), `CreatedAt` (`timestamptz`).
 
-### 2.2 Collection: `vehicles/{vehicleId}`
-Represents a customer's vehicle in their cloud garage.
-```json
-{
-  "id": "veh_toyota_corolla_2021",
-  "ownerId": "usr_98234123",
-  "vin": "JTDBR32E220194821",
-  "make": "Toyota",
-  "model": "Corolla",
-  "year": 2021,
-  "engineDisplacementCc": 1800,
-  "fuelType": "Gasoline",
-  "transmission": "Automatic",
-  "odometerKm": 48500,
-  "pairedDeviceId": "ESP32_OBD_A4C1",
-  "healthScore": 92,
-  "lastScanAt": "2026-10-13T03:30:00Z"
-}
-```
+---
 
-### 2.3 Collection: `diagnostic_reports/{reportId}`
-The structured output produced by a completed diagnostic session.
-```json
-{
-  "id": "rpt_99381029",
-  "vehicleId": "veh_toyota_corolla_2021",
-  "userId": "usr_98234123",
-  "timestamp": "2026-10-13T03:30:00Z",
-  "dtcs": [
-    {
-      "code": "P0301",
-      "description": "Cylinder 1 Misfire Detected",
-      "system": "Powertrain",
-      "status": "CONFIRMED"
-    }
-  ],
-  "freezeFrameSnapshot": {
-    "engineRpm": 2150.0,
-    "vehicleSpeedKmH": 68.0,
-    "coolantTempC": 94.0,
-    "calculatedLoadPercent": 58.5,
-    "shortTermFuelTrimPercent": 7.8,
-    "longTermFuelTrimPercent": 14.2
-  },
-  "severity": "WARNING", // "HEALTHY" | "INFO" | "WARNING" | "CRITICAL"
-  "explanation": "Engine cylinder 1 is failing to achieve complete combustion under moderate engine load.",
-  "rankedPossibleCauses": [
-    {"cause": "Failing Ignition Coil on Cylinder 1", "probabilityPercent": 65},
-    {"cause": "Fouled or Worn Spark Plug", "probabilityPercent": 25},
-    {"cause": "Clogged Fuel Injector", "probabilityPercent": 10}
-  ],
-  "recommendedNextAction": "Swap Cylinder 1 ignition coil with Cylinder 2 and observe if misfire DTC follows.",
-  "confidenceScore": 0.88,
-  "isUncertainWarning": false,
-  "estimatedRepairCost": {
-    "minUsd": 75.0,
-    "maxUsd": 160.0,
-    "currency": "USD"
-  }
-}
-```
+## 3. Core Tables (`public` schema)
 
-### 2.4 Collection: `service_centers/{centerId}`
-Certified automotive repair workshops.
-```json
-{
-  "id": "center_cairo_elrehab_01",
-  "name": "Apex Precision Automotive",
-  "address": "Rehab City Mall 2, Workshop Zone, Cairo",
-  "geoLocation": {"latitude": 30.0583, "longitude": 31.4922},
-  "contactPhone": "+201229988776",
-  "rating": 4.8,
-  "reviewCount": 142,
-  "supportedBrands": ["Toyota", "Honda", "Nissan", "Hyundai", "Kia", "Volkswagen"],
-  "pricingTier": "MODERATE",
-  "laborRatePerHour": 35.0,
-  "isOpen": true
-}
-```
+### `Vehicles`
+Stores vehicles registered in the user's garage.
+- `id` (`uuid`, PK)
+- `user_id` (`uuid`, FK ➔ `auth.users.id`)
+- `make` (`text`, e.g., `"Toyota"`)
+- `model` (`text`, e.g., `"Corolla"`)
+- `year` (`int`, e.g., `2021`)
+- `displacement_liters` (`numeric`)
+- `mileage_km` (`int`)
+- `vin` (`text`, optional 17-char VIN)
+- `license_plate` (`text`, optional)
+- `created_at` (`timestamptz`)
 
-### 2.5 Collection: `work_orders/{orderId}`
-Tracks customer repair booking and workshop progress.
-```json
-{
-  "id": "wo_20261013_001",
-  "userId": "usr_98234123",
-  "vehicleId": "veh_toyota_corolla_2021",
-  "serviceCenterId": "center_cairo_elrehab_01",
-  "reportId": "rpt_99381029",
-  "scheduledDate": "2026-10-15T10:00:00Z",
-  "status": "IN_PROGRESS", // "SCHEDULED" | "CAR_ARRIVED" | "IN_DIAGNOSIS" | "IN_PROGRESS" | "READY_FOR_PICKUP" | "COMPLETED" | "CANCELLED"
-  "assignedTechnician": "Tariq Mahmoud",
-  "initialEstimateUsd": 110.0,
-  "finalCostUsd": null,
-  "technicianNotes": "Confirmed misfire on cylinder 1. Coil resistance out of spec. Replacing coil and plug.",
-  "createdAt": "2026-10-13T04:10:00Z",
-  "updatedAt": "2026-10-13T04:15:00Z"
-}
-```
+### `DiagnosticReports`
+Stores completed OBD-II diagnostic scan sessions with explicit separation between measured telemetry and AI inference outputs.
+- `id` (`uuid`, PK)
+- `user_id` (`uuid`, FK ➔ `auth.users.id`)
+- `vehicle_id` (`uuid`, FK ➔ `Vehicles.id`)
+- `overall_severity` (`text`: `'normal' | 'warning' | 'critical'`)
+- `dtc_codes` (`jsonb`: array of `{code, description, category, status}`)
+- `measured_evidence` (`jsonb`: `{coolant_temp_c, battery_voltage_v, rpm, speed_kmh, ltft_percent, stft_percent, maf_gs, throttle_pct}`)
+- `rule_findings` (`jsonb`: deterministic `RuleEngine` alerts)
+- `ai_summary` (`text?`, nullable when offline)
+- `ranked_causes` (`jsonb`, empty `[]` when offline)
+- `is_ai_available` (`boolean`)
+- `pdf_storage_path` (`text?`, path inside `'reports'` bucket)
+- `scanned_at` (`timestamptz`)
+
+### `ServiceCenters`
+Verified automotive workshops displayed on map & list views (`WorkshopsCubit`).
+- `id` (`uuid`, PK)
+- `name_en` (`text`), `name_ar` (`text`)
+- `latitude` (`double precision`), `longitude` (`double precision`)
+- `address_en` (`text`), `address_ar` (`text`)
+- `rating` (`numeric(2,1)`), `price_tier` (`text`: `'standard' | 'premium'`)
+- `specialties` (`text[]`)
+
+### `ServiceBookings`
+Tracks repair appointments and active repair lifecycle states (`ActiveWorkshopCard` & `BookingConfirmPage`).
+- `id` (`uuid`, PK)
+- `user_id` (`uuid`, FK ➔ `auth.users.id`)
+- `vehicle_id` (`uuid`, FK ➔ `Vehicles.id`)
+- `service_center_id` (`uuid`, FK ➔ `ServiceCenters.id`)
+- `diagnostic_report_id` (`uuid?`, FK ➔ `DiagnosticReports.id`)
+- `scheduled_at` (`timestamptz`)
+- `status` (`text`: `'scheduled' | 'in_diagnosis' | 'awaiting_approval' | 'in_repair' | 'quality_check' | 'ready_for_pickup' | 'completed'`)
+- `estimated_min_cost` (`numeric`), `estimated_max_cost` (`numeric`)
+- `notes` (`text?`)
+- `created_at` (`timestamptz`)
+
+### `SupportMessages` & `ContactRequests`
+In-app help/support submissions (`HelpSupportPage`).
+- `id` (`uuid`, PK), `user_id` (`uuid`), `subject` (`text`), `message` (`text`), `status` (`text`), `created_at` (`timestamptz`).
+
+---
+
+## 4. Supabase Storage Buckets
+
+| Bucket ID | Access | Purpose |
+|---|---|---|
+| `reports` | Private (RLS `auth.uid()`) | Exported diagnostic PDFs (`{user_id}/{report_id}.pdf`) |
+
+> **Deployment Note:** Ensure all listed tables have PostgreSQL Row Level Security enabled (`ENABLE ROW LEVEL SECURITY`) before exposing authenticated writes directly from mobile clients.

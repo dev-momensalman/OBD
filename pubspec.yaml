@@ -46,6 +46,7 @@ dependencies:
   supabase_flutter: ^2.18.3
   dio: ^5.11.1
   intl: any
+  flutter_blue_plus: ^2.3.16
 
 dev_dependencies:
   flutter_test:

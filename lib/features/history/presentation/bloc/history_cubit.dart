@@ -1,21 +1,22 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/diagnostic_report.dart';
 import '../../data/models/activity_log_model.dart';
 import '../../domain/entities/activity_log_entity.dart';
-import '../../domain/usecases/get_diagnostic_history_usecase.dart';
+import '../../domain/repositories/i_history_repository.dart';
 import 'history_state.dart';
 
 class HistoryCubit extends Cubit<HistoryState> {
-  final GetDiagnosticHistoryUseCase _getDiagnosticHistoryUseCase;
+  final IHistoryRepository _historyRepository;
   final AppPreferences? _preferences;
   final bool Function() _isArabic;
   final List<ActivityLogEntity> _sessionLogs = [];
   String _activeFilter = 'All';
 
   HistoryCubit(
-    this._getDiagnosticHistoryUseCase, {
+    this._historyRepository, {
     AppPreferences? preferences,
     bool Function()? isArabic,
   })  : _preferences = preferences,
@@ -32,26 +33,21 @@ class HistoryCubit extends Cubit<HistoryState> {
       for (final item in list.whereType<Map<String, dynamic>>()) {
         _sessionLogs.add(ActivityLogModel.fromJson(item));
       }
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      dev.log(
+        'Failed to decode saved history logs',
+        name: 'HistoryCubit',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   Future<void> _persistSessionLogs() async {
     if (_preferences == null) return;
     final serialized = _sessionLogs
         .take(30)
-        .map(
-          (l) => ActivityLogModel(
-            id: l.id,
-            date: l.date,
-            title: l.title,
-            subtitle: l.subtitle,
-            healthScore: l.healthScore,
-            isWarning: l.isWarning,
-            severity: l.severity,
-            detectedDtcs: l.detectedDtcs,
-            sensorsRecorded: l.sensorsRecorded,
-          ).toJson(),
-        )
+        .map((log) => ActivityLogModel.fromEntity(log).toJson())
         .toList();
     await _preferences.setSavedHistoryLogsJson(jsonEncode(serialized));
   }
@@ -61,8 +57,9 @@ class HistoryCubit extends Cubit<HistoryState> {
   Future<void> fetchHistory({String? filterCategory}) async {
     _activeFilter = filterCategory ?? 'All';
     emit(const HistoryLoading());
-    final result =
-        await _getDiagnosticHistoryUseCase(filterCategory: filterCategory);
+    final result = await _historyRepository.getDiagnosticHistory(
+      filterCategory: filterCategory,
+    );
 
     result.when(
       success: (logs) {

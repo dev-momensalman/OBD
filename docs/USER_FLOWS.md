@@ -24,11 +24,11 @@ flowchart TD
     CheckBT -- Yes --> ScanBLE[Scan for BLE Peripherals]
     ScanBLE --> ListDevices[Display Discovered Devices: ESP32_OBD / ELM327]
     ListDevices --> SelectDev[User selects adapter]
-    SelectDev --> Handshake[Execute AT Command Handshake: ATZ, ATE0, 0100]
+    SelectDev --> Handshake[Execute ESP32 FFE0 JSON Handshake: connect, status]
     Handshake --> HandshakeOK{Handshake Successful?}
     HandshakeOK -- No --> RetryPair[Show Error: Connection Failed. Retry / Switch to Simulator]
     RetryPair --> TapConnect
-    HandshakeOK -- Yes --> SaveDevice[Store Device UUID & Mark Connected]
+    HandshakeOK -- Yes --> SaveDevice[Store Device ID & Mark Connected]
     SaveDevice --> LiveReady([Ready for Telemetry & Diagnostics])
 ```
 
@@ -38,27 +38,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Ready([Connected to OBD-II]) --> StartScan[User taps 'Run Full Diagnostics']
-    StartScan --> QueryECU[Query Mode 03 Stored DTCs & Mode 07 Pending DTCs]
-    QueryECU --> CheckCodes{DTCs Found?}
-    
-    CheckCodes -- No --> QueryLiveSensors[Query Live Sensor PIDs Mode 01]
-    QueryLiveSensors --> CheckAnomalies{Telemetry Anomalies Detected?}
-    CheckAnomalies -- No --> CleanReport[Generate 'Clean Bill of Health' Report: Score 100/100]
-    CheckAnomalies -- Yes --> EarlyWarning[Generate 'Early Warning Alert' for Anomalous PIDs]
+    Ready([Connected to OBD-II]) --> StartScan[User taps 'Scan Now']
+    StartScan --> QueryECU[Query Mode 03 / ESP32 read_dtcs & Live Evidence]
+    QueryECU --> RuleEngine[Execute Tier 1: Deterministic RuleEngine]
+    RuleEngine --> CheckNet{Vercel AI Online?}
 
-    CheckCodes -- Yes --> QueryFreezeFrame[Query Mode 02 Freeze-Frame Data for DTCs]
-    QueryFreezeFrame --> QueryLive[Capture Current Live Telemetry Snapshot]
-    QueryLive --> BundleData[Bundle Data: DTCs + Freeze-Frame + Telemetry + Vehicle Profile]
+    CheckNet -- No (Offline) --> OfflineReport[Show Scanned DTCs + RuleEngine Alerts Only + Retry Banner]
+    CheckNet -- Yes (Online) --> CallAnalyze[Call POST /api/analyze on obd-ai-engine.vercel.app]
 
-    BundleData --> RuleEngine[Execute Tier 1: Deterministic Safety Rules]
-    RuleEngine --> MLInference[Execute Tier 2: ML Anomaly & Classification Model]
-    MLInference --> RAGSearch[Execute Tier 3: Vector Search Automotive Knowledge Base]
-    RAGSearch --> LLMSummarize[Execute Tier 4: LLM Structured Explanation Synthesis]
-
-    LLMSummarize --> BuildReport[Assemble Final Diagnostic Report]
-    BuildReport --> SaveHistory[Save Report to Firestore Vehicle History]
-    SaveHistory --> ShowReportUI[Display Report UI: Severity, Ranked Causes, Next Action, Cost Estimate]
+    CallAnalyze --> BuildReport[Assemble Final Diagnostic Report with AiInferenceBadge]
+    BuildReport --> SaveHistory[Save Report to Supabase DiagnosticReports / Local History]
+    SaveHistory --> ShowReportUI[Display Report UI: Severity, Ranked Causes, Next Action, Disclaimer]
 ```
 
 ---
@@ -69,7 +59,7 @@ flowchart TD
 flowchart TD
     ReportView([User Views Diagnostic Report]) --> TapFindHelp[User taps 'Find Certified Workshops']
     TapFindHelp --> GetLocation[Retrieve Current GPS Location]
-    GetLocation --> QueryCenters[Query Firestore Service Centers matching Make & Region]
+    GetLocation --> QueryCenters[Query Supabase ServiceCenters matching Region]
     QueryCenters --> DisplayMap[Show Interactive Map & Workshop Cards with Price Ranges]
     
     DisplayMap --> SelectCenter[User selects Workshop]
@@ -77,7 +67,7 @@ flowchart TD
     ChooseSlot --> ReviewQuote[Review Cost Estimate: Parts + Labor Breakdown]
     ReviewQuote --> ConfirmBooking[User taps 'Confirm Appointment']
 
-    ConfirmBooking --> CreateWorkOrder[Create WorkOrder in Firestore: Status = 'SCHEDULED']
+    ConfirmBooking --> CreateWorkOrder[Create ServiceBooking in Supabase: Status = 'SCHEDULED']
     CreateWorkOrder --> NotifyCenter[Push Notification sent to Service Center Portal]
     NotifyCenter --> CustomerTrack[Customer opens 'Repair Tracker' Screen]
 

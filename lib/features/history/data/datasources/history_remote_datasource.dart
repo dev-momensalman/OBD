@@ -7,7 +7,7 @@ abstract class IHistoryRemoteDataSource {
 class MockHistoryRemoteDataSource implements IHistoryRemoteDataSource {
   @override
   Future<List<ActivityLogModel>> getDiagnosticHistory({String? filterCategory}) async {
-    await Future.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 350));
 
     final rawJson = [
       {
@@ -29,7 +29,7 @@ class MockHistoryRemoteDataSource implements IHistoryRemoteDataSource {
         'health_score': 98,
         'is_warning': false,
         'severity': 'Normal',
-        'detected_dtcs': [],
+        'detected_dtcs': <String>[],
         'sensors_recorded': 27,
       },
       {
@@ -51,7 +51,7 @@ class MockHistoryRemoteDataSource implements IHistoryRemoteDataSource {
         'health_score': 100,
         'is_warning': false,
         'severity': 'Optimal',
-        'detected_dtcs': [],
+        'detected_dtcs': <String>[],
         'sensors_recorded': 32,
       },
     ];

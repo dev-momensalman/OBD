@@ -401,10 +401,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fallbackExplanation =>
-      'Your engine may not be burning fuel properly in one cylinder. This can cause shaking and higher fuel use.';
+      'No diagnostic scan report is loaded yet. Run a scan to inspect ECU trouble codes and live telemetry.';
 
   @override
-  String get fallbackNextStep => 'Check the spark plugs and ignition coil';
+  String get fallbackNextStep =>
+      'Tap Scan Now from the dashboard or Pre-check screen to generate a fresh diagnostic report.';
 
   @override
   String get checkSoonBadge => 'Check soon';
@@ -1154,4 +1155,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cockpitOfflineBadge => 'OFFLINE';
+
+  @override
+  String get offlineRuleEngineBadge => 'Offline · ECU & Safety Rules Only';
+
+  @override
+  String get offlineAiTitle => 'AI Analysis Unavailable Offline';
+
+  @override
+  String get offlineAiBody =>
+      'Connect to the internet to run AI root-cause analysis and ranked probabilities. Displayed fault codes and safety checks reflect local ECU & RuleEngine readings only.';
+
+  @override
+  String get retryAiButton => 'Retry AI Analysis';
+
+  @override
+  String get noScanYetTitle => 'No Scan Report Available';
+
+  @override
+  String get allSystemsNormal => 'All Systems Normal';
+
+  @override
+  String get noFaultCausesFound =>
+      'No probable fault causes reported for this healthy scan.';
+
+  @override
+  String get aiEngineSectionTitle => 'AI Engine & Simulation Scenario';
+
+  @override
+  String get aiEngineOnlineStatus => 'AI Engine Online';
+
+  @override
+  String get aiEngineOfflineStatus => 'AI Engine Unreachable';
+
+  @override
+  String get simulationScenarioLabel => 'Simulation Scenario';
+
+  @override
+  String get selectScenarioTitle => 'Select Diagnostic Scenario';
+
+  @override
+  String scenarioAppliedMsg(String scenario) {
+    return 'Scenario switched to $scenario';
+  }
+
+  @override
+  String get connectionModeLabel => 'Connection Mode';
+
+  @override
+  String get modeSimulatorLabel => 'Simulator Mode';
+
+  @override
+  String get modePhysicalBleLabel => 'ESP32 BLE (FFE0)';
+
+  @override
+  String get scanEsp32Adapters => 'Scan & Pair ESP32 OBD-II';
+
+  @override
+  String get scanningBleTitle => 'Scanning BLE Adapters...';
+
+  @override
+  String get noBleAdaptersFound =>
+      'No ESP32 OBD-II adapter (0000FFE0) detected nearby. Turn on Bluetooth and ignition.';
+
+  @override
+  String get connectedEsp32Msg => 'Connected to ESP32 OBD-II adapter';
+
+  @override
+  String get switchedToSimulatorMsg => 'Switched to Simulation Mode';
 }

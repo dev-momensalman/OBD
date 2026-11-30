@@ -4,7 +4,7 @@ import '../models/telemetry_snapshot_model.dart';
 import '../models/dtc_fault_model.dart';
 import '../models/measured_evidence_model.dart';
 import '../../domain/entities/connection_status.dart';
-import '../../domain/entities/dtc_fault.dart';
+import 'simulation_scenario_catalog.dart';
 
 class MockObdDataSource {
   final _random = Random();
@@ -19,8 +19,10 @@ class MockObdDataSource {
     },
   );
   final _connectionController = StreamController<ConnectionStatus>.broadcast();
-  
+
   ConnectionStatus _status = ConnectionStatus.connected;
+  String _scenarioKey = SimulationScenarioCatalog.defaultKey;
+  TelemetrySnapshotModel? _latestSnapshot;
   double _rpm = 780.0;
   double _speed = 0.0;
   double _coolant = 96.0;
@@ -30,8 +32,13 @@ class MockObdDataSource {
   bool _shouldFailNextScan = false;
   bool _enableFluctuation;
 
-  MockObdDataSource({bool enableFluctuation = false})
-      : _enableFluctuation = enableFluctuation;
+  MockObdDataSource({
+    bool enableFluctuation = false,
+    String initialScenarioKey = SimulationScenarioCatalog.defaultKey,
+  })  : _enableFluctuation = enableFluctuation,
+        _scenarioKey = initialScenarioKey;
+
+  String get activeScenarioKey => _scenarioKey;
 
   Stream<TelemetrySnapshotModel> get telemetryStream => _telemetryController.stream;
 
@@ -48,6 +55,28 @@ class MockObdDataSource {
     _enableFluctuation = enabled;
   }
 
+  void setScenario(String scenarioKey) {
+    _scenarioKey = scenarioKey;
+    final preset = SimulationScenarioCatalog.byKey(scenarioKey);
+    _rpm = preset.baseRpm;
+    _speed = preset.baseSpeed;
+    _coolant = preset.baseCoolantC;
+    _voltage = preset.baseVoltage;
+    _load = preset.baseLoadPercent;
+    final snapshot = TelemetrySnapshotModel(
+      engineRpm: _rpm,
+      vehicleSpeedKmH: _speed,
+      coolantTempC: _coolant,
+      batteryVoltage: _voltage,
+      engineLoadPercent: _load,
+      timestamp: DateTime.now(),
+    );
+    _latestSnapshot = snapshot;
+    if (_telemetryController.hasListener) {
+      _telemetryController.add(snapshot);
+    }
+  }
+
   void _startSimulationIfNotRunning() {
     if (_timer != null && _timer!.isActive) return;
 
@@ -56,70 +85,87 @@ class MockObdDataSource {
 
     _timer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
       _ticks++;
+      final preset = SimulationScenarioCatalog.byKey(_scenarioKey);
       if (!_enableFluctuation || _ticks <= 1) {
-        _rpm = 780.0;
-        _coolant = 96.0;
-        _voltage = 13.8;
-        _speed = 0.0;
-        _load = 20.0;
+        _rpm = preset.baseRpm;
+        _coolant = _scenarioKey == SimulationScenarioCatalog.defaultKey
+            ? 96.0
+            : preset.baseCoolantC;
+        _voltage = _scenarioKey == SimulationScenarioCatalog.defaultKey
+            ? 13.8
+            : preset.baseVoltage;
+        _speed = preset.baseSpeed;
+        _load = preset.baseLoadPercent;
       } else {
         // Smooth temporary driving demo wave (~4s ramp up, ~4s coast down) for UI preview.
         final wave = 0.5 - 0.5 * cos((_ticks - 1) * 0.08);
         final pulse = 0.5 - 0.5 * cos((_ticks - 1) * 0.03);
         final blended = (wave * 0.85) + (pulse * 0.15);
 
-        _rpm = 820.0 + (blended * 4650.0) + (_random.nextDouble() * 80 - 40);
-        _speed = (blended * 145.0) + (_random.nextDouble() * 3 - 1.5);
-        _load = 18.0 + (blended * 64.0) + (_random.nextDouble() * 4 - 2);
-        _voltage = 13.7 + (_random.nextDouble() * 0.6 - 0.2);
-        _coolant = 90.0 + (blended * 11.0) + (_random.nextDouble() * 0.4 - 0.2);
+        _rpm = preset.baseRpm +
+            (blended * preset.peakRpmDelta) +
+            (_random.nextDouble() * 80 - 40);
+        _speed = preset.baseSpeed +
+            (blended * preset.peakSpeed) +
+            (_random.nextDouble() * 3 - 1.5);
+        _load = preset.baseLoadPercent +
+            (blended * 55.0) +
+            (_random.nextDouble() * 4 - 2);
+        _voltage = preset.baseVoltage + (_random.nextDouble() * 0.4 - 0.2);
+        _coolant = preset.baseCoolantC +
+            (blended * preset.coolantSwingC) +
+            (_random.nextDouble() * 0.4 - 0.2);
       }
 
-      _telemetryController.add(TelemetrySnapshotModel(
-        engineRpm: _rpm.clamp(750.0, 6500.0),
+      final snapshot = TelemetrySnapshotModel(
+        engineRpm: _rpm.clamp(650.0, 6500.0),
         vehicleSpeedKmH: _speed.clamp(0.0, 180.0),
         coolantTempC: _coolant,
         batteryVoltage: _voltage,
         engineLoadPercent: _load.clamp(10.0, 100.0),
         timestamp: DateTime.now(),
-      ));
+      );
+      _latestSnapshot = snapshot;
+      _telemetryController.add(snapshot);
     });
   }
 
   Future<List<DtcFaultModel>> fetchSimulatedDtcs() async {
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future<void>.delayed(const Duration(milliseconds: 800));
     if (_shouldFailNextScan) {
       _shouldFailNextScan = false;
       throw Exception('ELM327 BUS BUSY: Frame reception timed out');
     }
 
-    return const [
-      DtcFaultModel(
-        code: 'P0301',
-        system: 'Powertrain',
-        description: 'Cylinder 1 Misfire Detected',
-        severity: DtcSeverity.warning,
-      ),
-      DtcFaultModel(
-        code: 'P0171',
-        system: 'Fuel & Air Metering',
-        description: 'System Too Lean (Bank 1)',
-        severity: DtcSeverity.info,
-      ),
-    ];
+    return SimulationScenarioCatalog.byKey(_scenarioKey).dtcs;
   }
 
   Future<MeasuredEvidenceModel> fetchMeasuredEvidence(List<String> detectedDtcs) async {
-    await Future.delayed(const Duration(milliseconds: 200));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final preset = SimulationScenarioCatalog.byKey(_scenarioKey);
+    final live = _latestSnapshot;
+    final useLiveReadings = live != null;
+    final isDefaultBaseline = _scenarioKey == SimulationScenarioCatalog.defaultKey;
+
     return MeasuredEvidenceModel(
       detectedDtcs: detectedDtcs,
-      coolantTempC: 94.0,
-      batteryVoltage: 14.1,
-      engineRpm: 2150.0,
-      vehicleSpeedKmH: 68.0,
-      engineLoadPercent: 58.5,
-      shortTermFuelTrimPercent: 7.8,
-      longTermFuelTrimPercent: 14.2,
+      coolantTempC: useLiveReadings
+          ? live.coolantTempC
+          : preset.baseCoolantC,
+      batteryVoltage: useLiveReadings
+          ? live.batteryVoltage
+          : preset.baseVoltage,
+      engineRpm: useLiveReadings
+          ? live.engineRpm
+          : (isDefaultBaseline ? 2150.0 : preset.baseRpm),
+      vehicleSpeedKmH: useLiveReadings
+          ? live.vehicleSpeedKmH
+          : (isDefaultBaseline ? 68.0 : preset.baseSpeed),
+      engineLoadPercent: useLiveReadings
+          ? live.engineLoadPercent
+          : (isDefaultBaseline ? 58.5 : preset.baseLoadPercent),
+      shortTermFuelTrimPercent: preset.stftPercent,
+      longTermFuelTrimPercent: preset.ltftPercent,
       measuredAt: DateTime.now(),
     );
   }

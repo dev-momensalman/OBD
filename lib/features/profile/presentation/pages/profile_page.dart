@@ -1,13 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:obd_vision/core/services/app_preferences.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/features/auth/domain/repositories/i_auth_repository.dart';
-import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
-import 'package:obd_vision/features/history/presentation/bloc/history_cubit.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
-import 'package:obd_vision/features/vehicle/presentation/bloc/vehicle_cubit.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../injection_container.dart' as di;
 import '../../domain/entities/user_profile_entity.dart';
@@ -15,7 +10,6 @@ import '../bloc/profile_cubit.dart';
 import '../bloc/profile_state.dart';
 
 /// Authentic Profile Page matching Figma Node 325:1927
-/// Connected via Clean Architecture (Cubit -> UseCase -> Repository -> DataSource)
 class ProfilePage extends StatelessWidget {
   final VoidCallback? onBack;
 
@@ -23,57 +17,47 @@ class ProfilePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ProfileCubit? existing;
-    try {
-      existing = context.read<ProfileCubit>();
-    } catch (_) {}
-
-    if (existing != null) {
-      if (existing.state is ProfileInitial) {
-        existing.fetchProfile();
-      }
-      return BlocProvider.value(
-        value: existing,
-        child: _ProfileView(onBack: onBack),
-      );
+    if (context.readOrNull<ProfileCubit>() != null) {
+      return _ProfileView(onBack: onBack);
     }
-
     return BlocProvider(
-      create: (_) => di.sl<ProfileCubit>()..fetchProfile(),
+      create: (_) => di.sl<ProfileCubit>(),
       child: _ProfileView(onBack: onBack),
     );
   }
 }
 
-class _ProfileView extends StatelessWidget {
+class _ProfileView extends StatefulWidget {
   final VoidCallback? onBack;
 
   const _ProfileView({this.onBack});
 
   @override
+  State<_ProfileView> createState() => _ProfileViewState();
+}
+
+class _ProfileViewState extends State<_ProfileView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.readOrNull<ProfileCubit>();
+      if (cubit != null && cubit.state is ProfileInitial) {
+        cubit.fetchProfile();
+      }
+    });
+  }
+
+  VoidCallback? get onBack => widget.onBack;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    SettingsCubit? settingsCubit;
-    try {
-      settingsCubit = context.watch<SettingsCubit>();
-    } catch (_) {
-      if (di.sl.isRegistered<SettingsCubit>()) {
-        settingsCubit = di.sl<SettingsCubit>();
-      }
-    }
-    VehicleCubit? vehicleCubit;
-    try {
-      vehicleCubit = context.watch<VehicleCubit>();
-    } catch (_) {
-      if (di.sl.isRegistered<VehicleCubit>()) {
-        vehicleCubit = di.sl<VehicleCubit>();
-      }
-    }
-
-    final currentVehicleName = vehicleCubit?.state.activeVehicle?.name;
-    final currentLanguageLabel = settingsCubit != null
-        ? (settingsCubit.state.isArabic ? l10n.arabicLabel : l10n.englishLabel)
-        : null;
+    final settings = watchSettingsState(context);
+    final activeVehicleName = watchActiveVehicleName(context, fallback: '');
+    final currentLanguageLabel =
+        settings.isArabic ? l10n.arabicLabel : l10n.englishLabel;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -84,15 +68,18 @@ class _ProfileView extends StatelessWidget {
             profile = state.profile;
           }
 
-          return SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              children: [
-                // 1. Rich Curved Dark Blue Profile Header (Figma Node 325:1927)
-                _buildProfileHeader(context, profile,
-                    isLoading: state is ProfileLoading),
-
-                // 2. Profile Options List (Figma Node 325:1929)
+          return Column(
+            children: [
+              // 1. Fixed Curved Dark Blue Profile Header (pinned at top)
+              _buildProfileHeader(context, profile,
+                  isLoading: state is ProfileLoading),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Column(
+                    children: [
+                      // 2. Profile Options List (Figma Node 325:1929)
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   padding:
@@ -114,7 +101,9 @@ class _ProfileView extends StatelessWidget {
                       _buildMenuItem(
                         icon: Icons.directions_car_rounded,
                         title: l10n.myVehicle,
-                        subtitle: currentVehicleName ?? profile?.vehicleName,
+                        subtitle: activeVehicleName.isNotEmpty
+                            ? activeVehicleName
+                            : profile?.vehicleName,
                         onTap: () =>
                             Navigator.of(context).pushNamed(AppRoutes.myVehicle),
                       ),
@@ -191,8 +180,7 @@ class _ProfileView extends StatelessWidget {
                       _buildMenuItem(
                         icon: Icons.language_rounded,
                         title: l10n.languageAndUnitsMenu,
-                        subtitle:
-                            currentLanguageLabel ?? profile?.preferredLanguage,
+                        subtitle: currentLanguageLabel,
                         onTap: () => Navigator.of(context)
                             .pushNamed(AppRoutes.languageUnits),
                       ),
@@ -201,42 +189,18 @@ class _ProfileView extends StatelessWidget {
                         icon: Icons.logout_rounded,
                         title: l10n.logOut,
                         isDestructive: true,
-                        onTap: () async {
-                          try {
-                            if (di.sl.isRegistered<IAuthRepository>()) {
-                              await di.sl<IAuthRepository>().signOut();
-                            }
-                            if (di.sl.isRegistered<AppPreferences>()) {
-                              await di.sl<AppPreferences>()
-                                  .clearUserSessionData();
-                            }
-                          } catch (_) {}
-                          if (!context.mounted) return;
-                          try {
-                            context.read<ProfileCubit>().clearSession();
-                          } catch (_) {}
-                          try {
-                            context.read<VehicleCubit>().resetForLogout();
-                          } catch (_) {}
-                          try {
-                            context.read<HistoryCubit>().clearSession();
-                          } catch (_) {}
-                          try {
-                            context.read<DashboardCubit>().clearSession();
-                          } catch (_) {}
-                          Navigator.of(context).pushNamedAndRemoveUntil(
-                            AppRoutes.signIn,
-                            (route) => false,
-                          );
-                        },
+                        onTap: () => performAppLogout(context),
                       ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 120),
-              ],
-            ),
+                      const SizedBox(height: 120),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -247,7 +211,7 @@ class _ProfileView extends StatelessWidget {
       {bool isLoading = false}) {
     final l10n = context.l10n;
     final username =
-        profile?.username ?? (isLoading ? l10n.loadingLabel : 'momen salman');
+        profile?.username ?? (isLoading ? l10n.loadingLabel : 'OBD Driver');
 
     return Container(
       width: double.infinity,

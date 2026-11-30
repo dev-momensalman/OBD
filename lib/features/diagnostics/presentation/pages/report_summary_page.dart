@@ -1,80 +1,40 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
+import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_state.dart';
 import 'package:obd_vision/features/history/domain/entities/activity_log_entity.dart';
 import '../../domain/entities/diagnostic_report.dart';
-import '../../domain/entities/dtc_fault.dart';
-import '../../domain/entities/measured_evidence.dart';
-import '../bloc/dashboard_cubit.dart';
+import '../widgets/report_route_helpers.dart';
 
 /// Authentic Diagnostic Report Summary Screen matching Figma Node 247:553
 /// Reads live [DiagnosticReport] from [DashboardCubit] when available and enforces
 /// Epistemic Safety boundaries (`RULES.md` §2.3) + BiDi text direction.
-class ReportSummaryPage extends StatefulWidget {
+class ReportSummaryPage extends StatelessWidget {
   final DiagnosticReport? reportArg;
   final ActivityLogEntity? historyLog;
 
   const ReportSummaryPage({super.key, this.reportArg, this.historyLog});
 
   @override
-  State<ReportSummaryPage> createState() => _ReportSummaryPageState();
-}
-
-class _ReportSummaryPageState extends State<ReportSummaryPage> {
-  final int _selectedTab = 0; // 0: Summary, 1: Causes
-
-  DiagnosticReport? _readReport(BuildContext context) {
-    if (widget.reportArg != null) return widget.reportArg;
-    final log = widget.historyLog;
-    if (log != null) {
-      return DiagnosticReport(
-        id: log.id,
-        timestamp: DateTime.now(),
-        dtcs: log.detectedDtcs
-            .map(
-              (c) => DtcFault(
-                code: c,
-                description: log.title,
-                system: 'Powertrain',
-                severity: log.isWarning ? DtcSeverity.warning : DtcSeverity.healthy,
-              ),
-            )
-            .toList(),
-        measuredEvidence: MeasuredEvidence(
-          detectedDtcs: const [],
-          coolantTempC: 92,
-          batteryVoltage: 13.8,
-          engineRpm: 780,
-          measuredAt: DateTime.now(),
-        ),
-        overallSeverity: log.isWarning ? DtcSeverity.warning : DtcSeverity.healthy,
-        vehicleHealthScore: log.healthScore,
-        plainLanguageExplanation: log.subtitle,
-        rankedCauses: const [],
-        recommendedNextAction: log.title,
-        confidenceScore: 0.85,
-        minCostUsd: 0,
-        maxCostUsd: 0,
-      );
-    }
-    try {
-      return context.watch<DashboardCubit>().state.latestReport;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final report = _readReport(context);
+    final dashboardCubit = context.watchOrNull<DashboardCubit>();
+    final isScanning = dashboardCubit?.state.scanStatus == ScanStatus.scanning;
+    final report = resolveDiagnosticReport(
+      context,
+      reportArg: reportArg,
+      historyLog: historyLog,
+    );
 
+    final isAiAvailable = report?.isAiAvailable ?? false;
+    final isOfflineReport = report != null && !report.isAiAvailable;
     final headline = (report != null && report.dtcs.isNotEmpty)
         ? report.dtcs.map((d) => '${d.code} · ${d.description}').join('\n')
-        : l10n.possibleEngineMisfire;
+        : (report != null ? l10n.allSystemsNormal : l10n.noScanYetTitle);
     final explanation =
         report?.plainLanguageExplanation ?? l10n.fallbackExplanation;
     final nextStep = report?.recommendedNextAction ?? l10n.fallbackNextStep;
@@ -125,63 +85,9 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
             const SizedBox(height: 16),
 
             // 1. Segmented Control: [Summary] | [Causes] (Figma Node 247:553)
-            Container(
-              height: 44,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEDE9FE),
-                borderRadius: BorderRadius.circular(100),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: _selectedTab == 0
-                            ? const Color(0xFF7C3AED)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        l10n.summaryTab,
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: _selectedTab == 0
-                              ? Colors.white
-                              : const Color(0xFF6B21A8),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).pushReplacementNamed(
-                          AppRoutes.reportCauses,
-                          arguments: widget.reportArg ?? widget.historyLog,
-                        );
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(100),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          l10n.causesTab,
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFF6B21A8),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ReportModeTabs(
+              activeIndex: 0,
+              routeArgument: reportArg ?? historyLog,
             ),
             const SizedBox(height: 20),
 
@@ -203,7 +109,7 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header Row: Inference Badge + Timestamp
+                  // Header Row: Epistemic Badge + Timestamp
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -212,24 +118,45 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEEF2FF),
+                            color: isAiAvailable
+                                ? const Color(0xFFEEF2FF)
+                                : const Color(0xFFFEF3C7),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFC7D2FE)),
+                            border: Border.all(
+                              color: isAiAvailable
+                                  ? const Color(0xFFC7D2FE)
+                                  : const Color(0xFFFDE68A),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.auto_awesome_rounded,
-                                  size: 12, color: Color(0xFF4338CA)),
+                              Icon(
+                                isAiAvailable
+                                    ? Icons.auto_awesome_rounded
+                                    : (isOfflineReport
+                                        ? Icons.wifi_off_rounded
+                                        : Icons.info_outline_rounded),
+                                size: 12,
+                                color: isAiAvailable
+                                    ? const Color(0xFF4338CA)
+                                    : const Color(0xFF92400E),
+                              ),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  l10n.aiInferenceBadge,
+                                  isAiAvailable
+                                      ? l10n.aiInferenceBadge
+                                      : (isOfflineReport
+                                          ? l10n.offlineRuleEngineBadge
+                                          : l10n.noScanYetTitle),
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.inter(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF3730A3),
+                                    color: isAiAvailable
+                                        ? const Color(0xFF3730A3)
+                                        : const Color(0xFF92400E),
                                   ),
                                 ),
                               ),
@@ -241,7 +168,7 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
                       Text(
                         report != null
                             ? '${report.vehicleHealthScore}/100'
-                            : l10n.todayDefaultTime,
+                            : '--',
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -251,6 +178,77 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
+
+                  if (isOfflineReport) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.offlineAiTitle,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF92400E),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.offlineAiBody,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: const Color(0xFF78350F),
+                            ),
+                          ),
+                          if (dashboardCubit != null) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 36,
+                              child: ElevatedButton.icon(
+                                onPressed: isScanning
+                                    ? null
+                                    : () => dashboardCubit.runFullDiagnosticScan(),
+                                icon: isScanning
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.refresh_rounded, size: 16),
+                                label: Text(
+                                  l10n.retryAiButton,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFB45309),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
 
                   Text(
                     headline,
@@ -271,7 +269,7 @@ class _ReportSummaryPageState extends State<ReportSummaryPage> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      report?.diagnosisSource ?? l10n.checkSoonBadge,
+                      report?.diagnosisSource ?? l10n.offlineRuleEngineBadge,
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

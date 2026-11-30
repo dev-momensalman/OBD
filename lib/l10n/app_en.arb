@@ -134,8 +134,8 @@
   "findServiceCenter": "Find service center",
   "doneButton": "Done",
   "possibleEngineMisfire": "Possible engine misfire",
-  "fallbackExplanation": "Your engine may not be burning fuel properly in one cylinder. This can cause shaking and higher fuel use.",
-  "fallbackNextStep": "Check the spark plugs and ignition coil",
+  "fallbackExplanation": "No diagnostic scan report is loaded yet. Run a scan to inspect ECU trouble codes and live telemetry.",
+  "fallbackNextStep": "Tap Scan Now from the dashboard or Pre-check screen to generate a fresh diagnostic report.",
   "checkSoonBadge": "Check soon",
   "todayDefaultTime": "Today, 9:40",
   "commonCausesHint": "These are the most common causes of this code",
@@ -446,5 +446,33 @@
   "cockpitDtcBadge": "DTC",
   "cockpitSimBadge": "SIM",
   "cockpitLiveBadge": "LIVE",
-  "cockpitOfflineBadge": "OFFLINE"
+  "cockpitOfflineBadge": "OFFLINE",
+  "offlineRuleEngineBadge": "Offline · ECU & Safety Rules Only",
+  "offlineAiTitle": "AI Analysis Unavailable Offline",
+  "offlineAiBody": "Connect to the internet to run AI root-cause analysis and ranked probabilities. Displayed fault codes and safety checks reflect local ECU & RuleEngine readings only.",
+  "retryAiButton": "Retry AI Analysis",
+  "noScanYetTitle": "No Scan Report Available",
+  "allSystemsNormal": "All Systems Normal",
+  "noFaultCausesFound": "No probable fault causes reported for this healthy scan.",
+  "aiEngineSectionTitle": "AI Engine & Simulation Scenario",
+  "aiEngineOnlineStatus": "AI Engine Online",
+  "aiEngineOfflineStatus": "AI Engine Unreachable",
+  "simulationScenarioLabel": "Simulation Scenario",
+  "selectScenarioTitle": "Select Diagnostic Scenario",
+  "scenarioAppliedMsg": "Scenario switched to {scenario}",
+  "@scenarioAppliedMsg": {
+    "placeholders": {
+      "scenario": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionModeLabel": "Connection Mode",
+  "modeSimulatorLabel": "Simulator Mode",
+  "modePhysicalBleLabel": "ESP32 BLE (FFE0)",
+  "scanEsp32Adapters": "Scan & Pair ESP32 OBD-II",
+  "scanningBleTitle": "Scanning BLE Adapters...",
+  "noBleAdaptersFound": "No ESP32 OBD-II adapter (0000FFE0) detected nearby. Turn on Bluetooth and ignition.",
+  "connectedEsp32Msg": "Connected to ESP32 OBD-II adapter",
+  "switchedToSimulatorMsg": "Switched to Simulation Mode"
 }

@@ -1,4 +1,4 @@
-/// Declarative Application Route Names for OBD Vision
+/// Declarative Application Route Names for OBD Vision.
 class AppRoutes {
   AppRoutes._();
 
@@ -14,9 +14,6 @@ class AppRoutes {
   static const String otpVerification = '/otp-verification';
   static const String authSuccess = '/auth-success';
 
-  // Permissions Flow
-  static const String permissions = '/permissions';
-
   // Home & Navigation
   static const String home = '/home';
   static const String activity = '/activity';
@@ -25,7 +22,6 @@ class AppRoutes {
   // OBD Diagnostics Flow
   static const String preCheck = '/pre-check';
   static const String scan = '/scan';
-  static const String scanResult = '/scan-result';
   static const String reportSummary = '/report-summary';
   static const String reportCauses = '/report-causes';
   static const String liveData = '/live-data';

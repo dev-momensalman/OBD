@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/ai_analyze_response.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/ai_scenario.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/ranked_cause.dart';
@@ -19,6 +20,13 @@ class _ChainedContractAiGateway implements IAiDiagnosticGateway {
   Map<String, dynamic>? capturedVehicle;
   String? capturedLang;
   List<String>? capturedDtcs;
+
+  @override
+  Future<AiHealthStatus> checkHealth() async =>
+      const AiHealthStatus(isOk: true, llmProvider: 'chained-contract-check');
+
+  @override
+  Future<List<AiScenario>> getScenarios() async => const [];
 
   @override
   Future<AiAnalyzeResponse> analyze({

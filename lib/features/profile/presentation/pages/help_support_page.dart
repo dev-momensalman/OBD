@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 
 /// Help & Support Page (Figma Node 325:2957)
 /// Features vehicle support online badge, direct contact CTAs (Chat & Call),
@@ -45,57 +46,7 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // 1. Curved Header
-          Container(
-            height: 124,
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF000C24),
-                  Color(0xFF002F8A),
-                ],
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(24),
-                bottomRight: Radius.circular(32),
-              ),
-            ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const RtlBackIcon(
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    context.l10n.helpAndSupport,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 40),
-              ],
-            ),
-          ),
+          CurvedPageHeader(title: context.l10n.helpAndSupport),
 
           // 2. Main Content
           Expanded(

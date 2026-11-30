@@ -204,8 +204,8 @@ void main() {
         return <String, dynamic>{
           'explanation': {
             'summary': 'ملخص تجريبي',
-            'likely_causes': const [],
-            'next_steps': const [],
+            'likely_causes': const <Map<String, dynamic>>[],
+            'next_steps': const <String>[],
           },
         };
       });
@@ -237,6 +237,37 @@ void main() {
       expect(first['voltage'], 11.9);
       expect(first.containsKey('coolant_c'), isFalse);
       expect(first.containsKey('engine_load'), isFalse);
+    });
+
+    test('checkHealth parses /api/health status and provider', () async {
+      final mockClient = MockAiEngineClient();
+      final dataSource = AiDiagnosticRemoteDataSource(mockClient);
+
+      when(() => mockClient.getJson('/api/health')).thenAnswer(
+        (_) async => {'ok': true, 'llm_provider': 'gemini'},
+      );
+
+      final health = await dataSource.checkHealth();
+      expect(health.isOk, isTrue);
+      expect(health.llmProvider, 'gemini');
+    });
+
+    test('getScenarios parses bilingual catalog from /api/scenarios', () async {
+      final mockClient = MockAiEngineClient();
+      final dataSource = AiDiagnosticRemoteDataSource(mockClient);
+
+      when(() => mockClient.getAny('/api/scenarios')).thenAnswer(
+        (_) async => [
+          {'key': 'normal', 'title_ar': 'سيارة سليمة', 'title_en': 'Healthy vehicle'},
+          {'key': 'overheating', 'title_ar': 'ارتفاع حرارة', 'title_en': 'Engine overheating'},
+        ],
+      );
+
+      final scenarios = await dataSource.getScenarios();
+      expect(scenarios.length, 2);
+      expect(scenarios.first.key, 'normal');
+      expect(scenarios.first.localizedTitle(arabic: true), 'سيارة سليمة');
+      expect(scenarios.last.localizedTitle(arabic: false), 'Engine overheating');
     });
   });
 

@@ -2,6 +2,7 @@ import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import '../entities/user_entity.dart';
 import '../repositories/i_auth_repository.dart';
+import '../validators/auth_validators.dart';
 
 class UpdatePasswordUseCase {
   final IAuthRepository _repository;
@@ -12,13 +13,12 @@ class UpdatePasswordUseCase {
     required String newPassword,
     bool isArabic = false,
   }) async {
-    if (newPassword.length < 8) {
-      return Err(AuthFailure(
-        isArabic
-            ? 'الباسوورد لازم يكون 8 حروف على الأقل'
-            : 'Password must be at least 8 characters',
-      ));
-    }
+    final passwordError = AuthValidators.validatePassword(
+      newPassword,
+      minLength: 8,
+      isArabic: isArabic,
+    );
+    if (passwordError != null) return Err(AuthFailure(passwordError));
 
     return _repository.updatePassword(newPassword: newPassword);
   }

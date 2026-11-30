@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_assets.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/l10n/app_localizations.dart';
 
 /// Automotive Digital Instrument Cluster widget built over the cropped
 /// transparent dashboard skin (`AppAssets.cockpitClusterSkin`) with smooth
@@ -131,7 +132,7 @@ class CockpitClusterView extends StatelessWidget {
     );
   }
 
-  Widget _buildTopHudBar(BuildContext context, dynamic l10n) {
+  Widget _buildTopHudBar(BuildContext context, AppLocalizations l10n) {
     final isLightSurface = !isFullscreen;
     final dtcHasFault = dtcCount > 0;
     final dtcColor = dtcHasFault
@@ -155,10 +156,10 @@ class CockpitClusterView extends StatelessWidget {
         : statusColor.withValues(alpha: 0.12);
 
     final statusLabel = !isConnected
-        ? l10n.cockpitOfflineBadge as String
+        ? l10n.cockpitOfflineBadge
         : isSimulated
-            ? l10n.cockpitSimBadge as String
-            : l10n.cockpitLiveBadge as String;
+            ? l10n.cockpitSimBadge
+            : l10n.cockpitLiveBadge;
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -265,8 +266,8 @@ class CockpitClusterView extends StatelessWidget {
             if (onToggleFullscreen != null)
               Tooltip(
                 message: isFullscreen
-                    ? l10n.cockpitExitFullscreen as String
-                    : l10n.cockpitFullscreenTooltip as String,
+                    ? l10n.cockpitExitFullscreen
+                    : l10n.cockpitFullscreenTooltip,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -421,7 +422,7 @@ class CockpitClusterView extends StatelessWidget {
   }
 
   Widget _buildBottomTelemetryStrip({
-    required dynamic l10n,
+    required AppLocalizations l10n,
     required int displayCoolant,
     required Color coolantColor,
     required Color batteryColor,
@@ -452,7 +453,7 @@ class CockpitClusterView extends StatelessWidget {
         children: [
           Expanded(
             child: _FooterMetricCell(
-              label: l10n.cockpitCoolantShort as String,
+              label: l10n.cockpitCoolantShort,
               value: '$displayCoolant',
               unit: tempUnit,
               accentColor: coolantColor,
@@ -462,7 +463,7 @@ class CockpitClusterView extends StatelessWidget {
           _verticalDivider(isLightSurface),
           Expanded(
             child: _FooterMetricCell(
-              label: l10n.cockpitBatteryShort as String,
+              label: l10n.cockpitBatteryShort,
               value: alternatorVoltage.toStringAsFixed(1),
               unit: 'V',
               accentColor: batteryColor,
@@ -472,7 +473,7 @@ class CockpitClusterView extends StatelessWidget {
           _verticalDivider(isLightSurface),
           Expanded(
             child: _FooterMetricCell(
-              label: l10n.cockpitMaxSpeed as String,
+              label: l10n.cockpitMaxSpeed,
               value: '$displayMaxSpeed',
               unit: speedUnit,
               accentColor: isLightSurface
@@ -484,7 +485,7 @@ class CockpitClusterView extends StatelessWidget {
           _verticalDivider(isLightSurface),
           Expanded(
             child: _FooterMetricCell(
-              label: l10n.cockpitDuration as String,
+              label: l10n.cockpitDuration,
               value: formattedDuration,
               unit: null,
               accentColor: isLightSurface

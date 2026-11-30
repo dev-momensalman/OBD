@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../injection_container.dart' as di;
 import '../../domain/entities/vehicle_entity.dart';
 import '../bloc/vehicle_cubit.dart';
 import '../bloc/vehicle_state.dart';
@@ -15,17 +16,13 @@ class MyVehiclePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<VehicleCubit>();
+    if (context.readOrNull<VehicleCubit>() != null) {
       return const _MyVehicleView();
-    } catch (_) {
-      return BlocProvider(
-        create: (_) => di.sl.isRegistered<VehicleCubit>()
-            ? di.sl<VehicleCubit>()
-            : VehicleCubit(),
-        child: const _MyVehicleView(),
-      );
     }
+    return BlocProvider(
+      create: (_) => slOrNull<VehicleCubit>() ?? VehicleCubit(),
+      child: const _MyVehicleView(),
+    );
   }
 }
 
@@ -38,57 +35,7 @@ class _MyVehicleView extends StatelessWidget {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // 1. Curved Dark Blue Header (Figma 325:2047)
-          Container(
-            height: 124,
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF000C24),
-                  Color(0xFF002F8A),
-                ],
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(24),
-                bottomRight: Radius.circular(32),
-              ),
-            ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const RtlBackIcon(
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    context.l10n.myVehicleTitle,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 40),
-              ],
-            ),
-          ),
+          CurvedPageHeader(title: context.l10n.myVehicleTitle),
 
           // 2. Vehicle Cards List (Driven by VehicleCubit)
           Expanded(

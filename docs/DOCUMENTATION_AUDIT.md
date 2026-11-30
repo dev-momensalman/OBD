@@ -15,7 +15,7 @@
 | **Sequence Diagrams** | 13 Diagrams | 100% Covered (13/13) | `USER_FLOWS.md`, `SYSTEM_DESIGN.md` |
 | **Hardware & PID Protocols** | SAE J1979 / ELM327 | 100% Covered | `TECHNICAL_SPEC.md`, `API_SPEC.md` |
 | **Clean Architecture Blueprint** | 4-Tier Mobile Layers | 100% Covered | `ARCHITECTURE.md`, `AGENTS.md` |
-| **Database & Firestore Schema** | 5 Collections | 100% Covered | `DATABASE_SCHEMA.md` |
+| **Database & Supabase Schema** | 6 Core Tables + Storage | 100% Covered | `DATABASE_SCHEMA.md` |
 | **Safety & Liability Guardrails**| AI Epistemic Rules | 100% Covered | `ANALYSIS_LIMITATIONS.md`, `SECURITY.md` |
 | **Verification & Testing** | 3-Level Testing | 100% Covered | `TEST_PLAN.md`, `TASKS.md` |
 
@@ -29,17 +29,17 @@
 - [x] `docs/PRD.md` — Full Product Requirements Document
 - [x] `docs/USER_STORIES.md` — User Stories with Gherkin Acceptance Criteria
 - [x] `docs/USER_FLOWS.md` — Mermaid Flowcharts for all System Journeys
-- [x] `docs/UI_UX_SPEC.md` — Dark Cockpit Automotive Design System
+- [x] `docs/UI_UX_SPEC.md` — Light Figma Design System & Dual-Skin Cockpit HUD
 - [x] `docs/SYSTEM_DESIGN.md` — Multi-Tier System Topology & Latency Budgets
 - [x] `docs/TECHNICAL_SPEC.md` — OBD-II PIDs, ELM327 Handshake & Bitmask Algorithms
-- [x] `docs/ARCHITECTURE.md` — Clean Architecture & Flutter Directory Layout
+- [x] `docs/ARCHITECTURE.md` — Feature-First Clean Architecture & Flutter Directory Layout
 - [x] `docs/IMPLEMENTATION_PLAN.md` — 5-Phase Engineering Roadmap
 - [x] `docs/TASKS.md` — Granular Backlog & Checklist
-- [x] `docs/DATABASE_SCHEMA.md` — Cloud Firestore NoSQL Models
-- [x] `docs/API_SPEC.md` — BLE GATT & AI Microservice REST API
+- [x] `docs/DATABASE_SCHEMA.md` — Supabase PostgreSQL Tables, RLS & Storage
+- [x] `docs/API_SPEC.md` — ESP32 BLE GATT (`0000FFE0`), Vercel AI REST & Supabase API
 - [x] `docs/TEST_PLAN.md` — 3-Level Testing & Verification Suite
-- [x] `docs/SECURITY.md` — STRIDE Threat Model & Firestore Security Rules
-- [x] `docs/DECISIONS.md` — Architecture Decision Records (ADR 001 - 004)
+- [x] `docs/SECURITY.md` — STRIDE Threat Model & Supabase RLS Policies
+- [x] `docs/DECISIONS.md` — Architecture Decision Records (ADR 001 - 005)
 - [x] `docs/DEPLOYMENT.md` — Build Flavors & Store Submission Guide
 - [x] `docs/DEPENDENCIES.md` — Pubspec Dependency Catalog & Justifications
 - [x] `docs/GLOSSARY.md` — Automotive & Diagnostic Terminology

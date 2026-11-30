@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 import '../bloc/auth_cubit.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/auth_cubit_scope.dart';
 
 /// Authentic Forgot Password Page matching Figma Node 82:1268 & `AUTH_API.md` §4.
 /// Verifies email via `email_is_registered` RPC and sends `obdvision://reset-password` link.
@@ -13,15 +14,7 @@ class ForgotPasswordPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<AuthCubit>();
-      return const _ForgotPasswordView();
-    } catch (_) {
-      return BlocProvider<AuthCubit>(
-        create: (_) => di.sl<AuthCubit>(),
-        child: const _ForgotPasswordView(),
-      );
-    }
+    return const AuthCubitScope(child: _ForgotPasswordView());
   }
 }
 
@@ -229,23 +222,7 @@ class _ForgotPasswordViewState extends State<_ForgotPasswordView> {
                     ),
                     const SizedBox(height: 16),
                     if (errorMessage != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEE2E2),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFFCA5A5)),
-                        ),
-                        child: Text(
-                          errorMessage,
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFDC2626),
-                          ),
-                        ),
-                      ),
+                      AppErrorBanner(message: errorMessage),
                       const SizedBox(height: 16),
                     ],
                     const SizedBox(height: 16),

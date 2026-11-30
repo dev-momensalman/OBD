@@ -13,6 +13,35 @@ class ActivityLogModel extends ActivityLogEntity {
     super.sensorsRecorded,
   });
 
+  factory ActivityLogModel.fromFlexibleJson(Map<String, dynamic> json) {
+    final severityRaw =
+        (json['severity'] ?? json['OverallSeverity'] ?? 'Normal').toString();
+    final isWarningFlag = json['is_warning'] as bool? ??
+        json['isWarning'] as bool? ??
+        (severityRaw.toLowerCase() == 'warning' ||
+            severityRaw.toLowerCase() == 'critical');
+    final normalized = <String, dynamic>{
+      'id': (json['id'] ?? json['Id'] ?? '').toString(),
+      'date': (json['date'] ??
+              json['created_at'] ??
+              json['CreatedAt'] ??
+              json['ScannedAt'] ??
+              '')
+          .toString(),
+      'title': (json['title'] ?? json['Title'] ?? json['AiSummary'] ?? 'Diagnostic Scan').toString(),
+      'subtitle':
+          (json['subtitle'] ?? json['Subtitle'] ?? json['Summary'] ?? '').toString(),
+      'health_score':
+          json['health_score'] ?? json['healthScore'] ?? json['HealthScore'] ?? 100,
+      'is_warning': isWarningFlag,
+      'severity': severityRaw,
+      'detected_dtcs': json['detected_dtcs'] ?? json['DtcCodes'] ?? const <dynamic>[],
+      'sensors_recorded':
+          json['sensors_recorded'] ?? json['SensorsRecorded'] ?? 0,
+    };
+    return ActivityLogModel.fromJson(normalized);
+  }
+
   factory ActivityLogModel.fromJson(Map<String, dynamic> json) {
     return ActivityLogModel(
       id: json['id'] as String? ?? '',
@@ -30,6 +59,20 @@ class ActivityLogModel extends ActivityLogEntity {
     );
   }
 
+  factory ActivityLogModel.fromEntity(ActivityLogEntity entity) {
+    return ActivityLogModel(
+      id: entity.id,
+      date: entity.date,
+      title: entity.title,
+      subtitle: entity.subtitle,
+      healthScore: entity.healthScore,
+      isWarning: entity.isWarning,
+      severity: entity.severity,
+      detectedDtcs: entity.detectedDtcs,
+      sensorsRecorded: entity.sensorsRecorded,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -43,6 +86,4 @@ class ActivityLogModel extends ActivityLogEntity {
       'sensors_recorded': sensorsRecorded,
     };
   }
-
-  ActivityLogEntity toEntity() => this;
 }

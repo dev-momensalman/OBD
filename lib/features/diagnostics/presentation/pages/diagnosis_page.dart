@@ -2,12 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import 'package:obd_vision/features/history/presentation/bloc/history_cubit.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../injection_container.dart' as di;
 import '../bloc/dashboard_cubit.dart';
 import '../bloc/dashboard_state.dart';
+import '../widgets/dashboard_cubit_scope.dart';
 import '../widgets/diagnosis_step_completed.dart';
 import '../widgets/diagnosis_step_precheck.dart';
 import '../widgets/diagnosis_step_scanning.dart';
@@ -68,15 +69,15 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
 
   @override
   Widget build(BuildContext context) {
-    // If DashboardCubit is provided higher up (e.g. by HomePage), use it, otherwise provide it.
-    Widget content = BlocConsumer<DashboardCubit, DashboardState>(
+    final content = BlocConsumer<DashboardCubit, DashboardState>(
       listener: (context, state) {
+        if (_currentStep != 2) return;
         if (state.scanStatus == ScanStatus.completed) {
           _progressTicker?.cancel();
           if (state.latestReport != null) {
-            try {
-              context.read<HistoryCubit>().recordScanReport(state.latestReport!);
-            } catch (_) {}
+            context
+                .readOrNull<HistoryCubit>()
+                ?.recordScanReport(state.latestReport!);
           }
           setState(() {
             _scanProgress = 1.0;
@@ -84,9 +85,15 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
           });
         } else if (state.scanStatus == ScanStatus.error) {
           _progressTicker?.cancel();
+          setState(() {
+            _currentStep = 1;
+            _scanProgress = 0.0;
+          });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(state.errorMessage ?? context.l10n.ecuCommunicationError),
+              content: Text(
+                state.errorMessage ?? context.l10n.ecuCommunicationError,
+              ),
               backgroundColor: Colors.red,
             ),
           );
@@ -97,21 +104,20 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
           backgroundColor: const Color(0xFFF8FAFC),
           body: SafeArea(
             bottom: false,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 12),
 
-                  // 1. Navigation Header
-                  Row(
+                // 1. Fixed Navigation Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
                     children: [
                       if (widget.onBack != null || _currentStep > 1)
                         IconButton(
                           icon: Icon(context.backIcon,
-                              color: Color(0xFF0F172A), size: 20),
+                              color: const Color(0xFF0F172A), size: 20),
                           onPressed: () {
                             if (_currentStep > 1) {
                               _cancelScan();
@@ -141,21 +147,31 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                       const SizedBox(width: 36),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                ),
+                const SizedBox(height: 4),
 
-                  // Step indicator: "SCAN - X OF 3"
-                  Center(
-                    child: Text(
-                      context.l10n.scanStepIndicator(_currentStep),
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5,
-                        color: const Color(0xFF64748B),
-                      ),
+                // Step indicator: "SCAN - X OF 3"
+                Center(
+                  child: Text(
+                    context.l10n.scanStepIndicator(_currentStep),
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                      color: const Color(0xFF64748B),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 12),
+
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 4),
 
                   // 2. Stepper Indicator: [1] ─── [2] ─── [3]
                   _buildStepper(),
@@ -184,25 +200,19 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                       },
                     ),
 
-                  const SizedBox(height: 120),
-                ],
-              ),
+                        const SizedBox(height: 120),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
       },
     );
 
-    // Ensure DashboardCubit is available even if DiagnosisPage is invoked independently
-    try {
-      context.read<DashboardCubit>();
-      return content;
-    } catch (_) {
-      return BlocProvider<DashboardCubit>(
-        create: (_) => di.sl<DashboardCubit>(),
-        child: content,
-      );
-    }
+    return DashboardCubitScope(child: content);
   }
 
   Widget _buildStepper() {

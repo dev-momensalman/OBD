@@ -1,80 +1,36 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
+import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
+import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_state.dart';
 import 'package:obd_vision/features/history/domain/entities/activity_log_entity.dart';
 import '../../domain/entities/diagnostic_report.dart';
-import '../../domain/entities/ranked_cause.dart';
-import '../bloc/dashboard_cubit.dart';
+import '../widgets/report_route_helpers.dart';
 
 /// Authentic Report Causes Screen matching Figma Node 253:979
-/// Displays AI-estimated root causes from [DashboardCubit] ranked by likelihood.
-class ReportCausesPage extends StatefulWidget {
+/// Displays AI-estimated root causes from [DashboardCubit] ranked by likelihood,
+/// without fabricating placeholder causes when AI is offline or unavailable.
+class ReportCausesPage extends StatelessWidget {
   final DiagnosticReport? reportArg;
   final ActivityLogEntity? historyLog;
 
   const ReportCausesPage({super.key, this.reportArg, this.historyLog});
 
   @override
-  State<ReportCausesPage> createState() => _ReportCausesPageState();
-}
-
-class _ReportCausesPageState extends State<ReportCausesPage> {
-  static const List<RankedCause> _fallbackCauses = [
-    RankedCause(
-      cause: 'Worn spark plug',
-      probability: 0.93,
-      description: 'A common cause of cylinder 1 misfire',
-    ),
-    RankedCause(
-      cause: 'Faulty ignition coil',
-      probability: 0.65,
-      description: 'Often leads to misfires in multiple cylinders',
-    ),
-    RankedCause(
-      cause: 'Clogged fuel injector',
-      probability: 0.22,
-      description: 'Can cause poor fuel delivery and misfires',
-    ),
-  ];
-
-  DiagnosticReport? _readReport(BuildContext context) {
-    if (widget.reportArg != null) return widget.reportArg;
-    try {
-      return context.watch<DashboardCubit>().state.latestReport;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final report = _readReport(context);
-    final arabicFallbackCauses = context.isArabic
-        ? const [
-            RankedCause(
-              cause: 'تلف أو اتساخ شمعات الاحتراق (البوجيهات)',
-              probability: 0.93,
-              description: 'سبب شائع لتقطيع الاحتراق في الأسطوانة الأولى',
-            ),
-            RankedCause(
-              cause: 'عطل في موبينة الإشعال',
-              probability: 0.65,
-              description: 'يؤدي غالباً إلى عدم انتظام الاحتراق بالأسطوانات',
-            ),
-            RankedCause(
-              cause: 'انسداد في رشاش الوقود (البخاخ)',
-              probability: 0.22,
-              description: 'يسبب ضعف ضخ الوقود وتقطيع المحرك',
-            ),
-          ]
-        : _fallbackCauses;
-    final causes = (report != null && report.rankedCauses.isNotEmpty)
-        ? report.rankedCauses
-        : arabicFallbackCauses;
+    final dashboardCubit = context.watchOrNull<DashboardCubit>();
+    final isScanning = dashboardCubit?.state.scanStatus == ScanStatus.scanning;
+    final report = resolveDiagnosticReport(
+      context,
+      reportArg: reportArg,
+      historyLog: historyLog,
+    );
+    final isAiAvailable = report?.isAiAvailable ?? false;
+    final causes = report?.rankedCauses ?? const [];
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -129,117 +85,181 @@ class _ReportCausesPageState extends State<ReportCausesPage> {
                     const SizedBox(height: 12),
 
                     // 1. Segmented Control: [Summary] | [Causes] (Figma Node 253:986)
-                    Container(
-                      height: 42,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFC4AAFF).withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                Navigator.of(context).pushReplacementNamed(
-                                  AppRoutes.reportSummary,
-                                  arguments:
-                                      widget.reportArg ?? widget.historyLog,
-                                );
-                              },
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.transparent,
-                                  borderRadius: BorderRadius.circular(100),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  l10n.summaryTab,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF8855FF),
-                                borderRadius: BorderRadius.circular(100),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                l10n.causesTab,
-                                style: GoogleFonts.inter(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    ReportModeTabs(
+                      activeIndex: 1,
+                      routeArgument: reportArg ?? historyLog,
                     ),
 
                     const SizedBox(height: 20),
 
-                    // 2. Subheader: AI Estimate Pill & Ranked text
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color:
-                                const Color(0xFFA2C2FF).withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(8),
+                    // 2. Subheader: AI Estimate Pill & Ranked text (only when online AI ran)
+                    if (isAiAvailable && causes.isNotEmpty) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFA2C2FF)
+                                  .withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 14,
+                                  color: Color(0xFF003FB8),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  l10n.aiEstimateTitle,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 14,
-                                color: Color(0xFF003FB8),
+                          Text(
+                            l10n.rankedByLikelihood,
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.normal,
+                              color: const Color(0xFF5B6780),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // 3. Cause Cards List or Explicit Offline/Empty Notice
+                    if (causes.isNotEmpty) ...[
+                      for (var i = 0; i < causes.length; i++) ...[
+                        _buildCauseCard(
+                          title: causes[i].cause,
+                          subtitle: causes[i].description,
+                          percentage:
+                              (causes[i].probability * 100).round().clamp(5, 99),
+                          hasTrend: i == 0,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ] else ...[
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: report != null && !isAiAvailable
+                              ? const Color(0xFFFFFBEB)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: report != null && !isAiAvailable
+                                ? const Color(0xFFFDE68A)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  report != null && !isAiAvailable
+                                      ? Icons.wifi_off_rounded
+                                      : (report != null
+                                          ? Icons.check_circle_outline_rounded
+                                          : Icons.info_outline_rounded),
+                                  size: 20,
+                                  color: report != null && !isAiAvailable
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF003FB8),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    report == null
+                                        ? l10n.noScanYetTitle
+                                        : (isAiAvailable
+                                            ? l10n.noFaultCausesFound
+                                            : l10n.offlineAiTitle),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              report == null
+                                  ? l10n.fallbackExplanation
+                                  : (isAiAvailable
+                                      ? l10n.noFaultCausesFound
+                                      : l10n.offlineAiBody),
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                height: 1.45,
+                                color: const Color(0xFF475569),
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                l10n.aiEstimateTitle,
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black,
+                            ),
+                            if (report != null && report.dtcs.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final dtc in report.dtcs)
+                                    Chip(
+                                      label: Text(
+                                        '${dtc.code} · ${dtc.description}',
+                                        style: GoogleFonts.inter(fontSize: 12),
+                                      ),
+                                      backgroundColor: Colors.white,
+                                      side: const BorderSide(
+                                        color: Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (report != null &&
+                                !isAiAvailable &&
+                                dashboardCubit != null) ...[
+                              const SizedBox(height: 12),
+                              ElevatedButton.icon(
+                                onPressed: isScanning
+                                    ? null
+                                    : () => dashboardCubit.runFullDiagnosticScan(),
+                                icon: isScanning
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.refresh_rounded, size: 16),
+                                label: Text(l10n.retryAiButton),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFB45309),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
-                        Text(
-                          l10n.rankedByLikelihood,
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.normal,
-                            color: const Color(0xFF5B6780),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // 3. Cause Cards List (Dynamic AI Causes or Fallback)
-                    for (var i = 0; i < causes.length; i++) ...[
-                      _buildCauseCard(
-                        title: causes[i].cause,
-                        subtitle: causes[i].description,
-                        percentage:
-                            (causes[i].probability * 100).round().clamp(5, 99),
-                        hasTrend: i == 0,
                       ),
                       const SizedBox(height: 16),
                     ],

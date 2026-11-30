@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import '../bloc/profile_cubit.dart';
 import '../bloc/profile_state.dart';
@@ -16,30 +16,31 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
-  final _firstNameController = TextEditingController(text: 'momen');
-  final _lastNameController = TextEditingController(text: 'salman');
-  final _phoneController = TextEditingController(text: '1098765432');
-  final _emailController = TextEditingController(text: 'momensalman.dev@gmail.com');
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
   String _selectedGender = 'Male';
-  DateTime? _selectedBirthday = DateTime(2001, 5, 26);
+  DateTime? _selectedBirthday;
 
   @override
   void initState() {
     super.initState();
-    try {
-      final profileState = context.read<ProfileCubit>().state;
-      if (profileState is ProfileLoaded) {
-        final parts = profileState.profile.displayName.trim().split(' ');
-        if (parts.isNotEmpty && parts.first.isNotEmpty) {
-          _firstNameController.text = parts.first;
-          _lastNameController.text =
-              parts.length > 1 ? parts.sublist(1).join(' ') : '';
-        }
-        if (profileState.profile.email.isNotEmpty) {
-          _emailController.text = profileState.profile.email;
-        }
+    final profileState = context.readOrNull<ProfileCubit>()?.state;
+    if (profileState is ProfileLoaded) {
+      final parts = profileState.profile.displayName.trim().split(' ');
+      if (parts.isNotEmpty && parts.first.isNotEmpty) {
+        _firstNameController.text = parts.first;
+        _lastNameController.text =
+            parts.length > 1 ? parts.sublist(1).join(' ') : '';
       }
-    } catch (_) {}
+      if (profileState.profile.email.isNotEmpty) {
+        _emailController.text = profileState.profile.email;
+      }
+      if ((profileState.profile.phone ?? '').isNotEmpty) {
+        _phoneController.text = profileState.profile.phone!;
+      }
+    }
   }
 
   @override
@@ -350,13 +351,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     child: ElevatedButton(
                       onPressed: () {
                         final l10n = context.l10n;
-                        try {
-                          context.read<ProfileCubit>().updateProfile(
-                                firstName: _firstNameController.text,
-                                lastName: _lastNameController.text,
-                                email: _emailController.text,
-                              );
-                        } catch (_) {}
+                        context.readOrNull<ProfileCubit>()?.updateProfile(
+                              firstName: _firstNameController.text,
+                              lastName: _lastNameController.text,
+                              email: _emailController.text,
+                              phone: _phoneController.text,
+                            );
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(

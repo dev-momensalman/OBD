@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obd_vision/features/auth/domain/usecases/sign_in_with_email_usecase.dart';
-import 'package:obd_vision/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
 import 'package:obd_vision/features/auth/presentation/bloc/auth_cubit.dart';
 import 'package:obd_vision/features/auth/presentation/pages/sign_in_page.dart';
 import '../unit/sign_in_with_email_usecase_test.dart';
@@ -15,7 +14,7 @@ void main() {
     mockRepo = MockAuthRepo();
     authCubit = AuthCubit(
       signInWithEmailUseCase: SignInWithEmailUseCase(mockRepo),
-      signInWithGoogleUseCase: SignInWithGoogleUseCase(mockRepo),
+      authRepository: mockRepo,
     );
   });
 

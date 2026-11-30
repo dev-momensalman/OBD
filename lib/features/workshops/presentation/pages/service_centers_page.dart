@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import '../../../../injection_container.dart' as di;
 import '../bloc/workshops_cubit.dart';
@@ -11,7 +12,6 @@ import '../widgets/service_centers_map_view.dart';
 import '../widgets/service_repair_tracker_card.dart';
 
 /// Authentic Service Centers & Workshops Page matching Figma Node 398:3074
-/// Connected via Clean Architecture (Cubit -> UseCase -> Repository -> DataSource)
 class ServiceCentersPage extends StatelessWidget {
   final VoidCallback? onBack;
 
@@ -19,6 +19,12 @@ class ServiceCentersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.readOrNull<WorkshopsCubit>() != null) {
+      return _ServiceCentersView(onBack: onBack);
+    }
+    if (!di.sl.isRegistered<WorkshopsCubit>()) {
+      return _ServiceCentersView(onBack: onBack);
+    }
     return BlocProvider(
       create: (_) => di.sl<WorkshopsCubit>()..fetchServiceCenters(),
       child: _ServiceCentersView(onBack: onBack),
@@ -105,13 +111,17 @@ class _ServiceCentersViewState extends State<_ServiceCentersView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 1. Top Curved Blue Header (matching Figma Node 404:3383)
-            ServiceCentersHeader(onBack: widget.onBack),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Fixed Top Curved Blue Header (pinned above scrollable content)
+          ServiceCentersHeader(onBack: widget.onBack),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
 
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -271,10 +281,13 @@ class _ServiceCentersViewState extends State<_ServiceCentersView> {
               ),
             ),
 
-            // Space for bottom nav bar
-            const SizedBox(height: 120),
-          ],
-        ),
+                  // Space for bottom nav bar
+                  const SizedBox(height: 120),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

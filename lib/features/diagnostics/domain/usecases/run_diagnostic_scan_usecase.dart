@@ -1,3 +1,5 @@
+import 'dart:developer' as dev;
+
 import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import '../entities/ai_analyze_response.dart';
@@ -5,15 +7,13 @@ import '../entities/diagnostic_report.dart';
 import '../entities/dtc_fault.dart';
 import '../entities/measured_evidence.dart';
 import '../entities/ranked_cause.dart';
+import '../entities/telemetry_snapshot.dart';
 import '../repositories/i_ai_diagnostic_gateway.dart';
 import '../repositories/i_obd_repository.dart';
 import '../services/rule_engine.dart';
 
-/// Business orchestration use case responsible for executing the AI vehicle health diagnostic pipeline:
-/// 1. Fetches raw DTC fault codes and sensor evidence from the OBD repository.
-/// 2. Evaluates telemetry against the deterministic Tier-1 [RuleEngine].
-/// 3. Optionally queries the remote Hybrid AI Engine (`POST /api/analyze`), falling back gracefully offline.
-/// 4. Computes the composite vehicle health score, ranked causes, and epistemic safety metadata.
+/// Orchestrates vehicle fault scan, deterministic [RuleEngine] checks,
+/// optional remote AI enrichment, and safety metadata assembly.
 class RunDiagnosticScanUseCase {
   final IObdRepository _repository;
   final RuleEngine _ruleEngine;
@@ -42,7 +42,9 @@ class RunDiagnosticScanUseCase {
         'year': 2018,
       };
 
-  Future<Result<DiagnosticReport, Failure>> call() async {
+  Future<Result<DiagnosticReport, Failure>> call({
+    TelemetrySnapshot? liveSnapshot,
+  }) async {
     final faultsResult = await _repository.scanActiveFaultCodes();
     if (faultsResult case Err(error: final err)) {
       return Err(err);
@@ -57,10 +59,11 @@ class RunDiagnosticScanUseCase {
     if (evidenceResult case Err(error: final err)) {
       return Err(err);
     }
-    final evidence = (evidenceResult as Success<MeasuredEvidence, Failure>).data;
+    final baseEvidence =
+        (evidenceResult as Success<MeasuredEvidence, Failure>).data;
+    final evidence = _mergeLiveTelemetry(baseEvidence, liveSnapshot);
 
     final ruleViolations = _ruleEngine.evaluate(evidence, isArabic: arabic);
-
     final hasCriticalRule =
         ruleViolations.any((v) => v.severity == DtcSeverity.critical);
     final hasWarningRule =
@@ -72,46 +75,51 @@ class RunDiagnosticScanUseCase {
             ? DtcSeverity.warning
             : DtcSeverity.healthy;
 
-    final healthScore = hasCriticalRule ? 45 : (dtcs.isNotEmpty ? 76 : 98);
+    final healthScore = hasCriticalRule
+        ? 45
+        : (dtcs.isNotEmpty || hasWarningRule ? 76 : 98);
 
-    AiAnalyzeResponse? aiResult;
-    if (_aiGateway != null) {
-      try {
-        aiResult = await _aiGateway.analyze(
-          vehicle: _vehicleContextProvider(),
-          dtcs: dtcs,
-          evidence: evidence,
-          lang: arabic ? 'ar' : 'en',
-        );
-        if (aiResult.severityOverride == DtcSeverity.critical) {
-          overallSeverity = DtcSeverity.critical;
-        }
-      } catch (_) {
-        aiResult = null;
-      }
+    final aiResult = await _tryAnalyzeRemotely(
+      dtcs: dtcs,
+      evidence: evidence,
+      arabic: arabic,
+    );
+    if (aiResult?.severityOverride == DtcSeverity.critical) {
+      overallSeverity = DtcSeverity.critical;
     }
 
-    final rankedCauses = (aiResult != null && aiResult.rankedCauses.isNotEmpty)
+    final isAiAvailable = aiResult != null;
+    final rankedCauses = isAiAvailable
         ? aiResult.rankedCauses
-        : (dtcs.isNotEmpty ? _fallbackCauses(arabic) : const <RankedCause>[]);
+        : const <RankedCause>[];
 
     final explanation = (aiResult != null && aiResult.summary.isNotEmpty)
         ? aiResult.summary
-        : _fallbackExplanation(dtcs.isNotEmpty, arabic);
+        : _offlineExplanation(
+            dtcs: dtcs,
+            violations: ruleViolations,
+            arabic: arabic,
+          );
 
     final nextSteps = (aiResult != null && aiResult.nextSteps.isNotEmpty)
         ? aiResult.nextSteps
-        : _fallbackNextSteps(dtcs.isNotEmpty, arabic);
+        : _offlineNextSteps(
+            dtcs: dtcs,
+            violations: ruleViolations,
+            arabic: arabic,
+          );
 
     final diagnosisSource = aiResult != null
         ? (arabic
             ? 'ذكاء اصطناعي هجين (${aiResult.provider}) + محرك القواعد'
             : 'Hybrid AI (${aiResult.provider}) + RuleEngine')
         : (arabic
-            ? 'محرك القواعد المحلي (أوفلاين)'
-            : 'Offline RuleEngine Fallback');
+            ? 'فحص محلي بدون إنترنت (أكواد ECU + محرك القواعد)'
+            : 'Offline ECU Scan (DTCs + RuleEngine Only)');
 
-    final report = DiagnosticReport(
+    final hasIssues = dtcs.isNotEmpty || ruleViolations.isNotEmpty;
+
+    return Success(DiagnosticReport(
       id: 'rpt_${DateTime.now().millisecondsSinceEpoch}',
       timestamp: DateTime.now(),
       dtcs: dtcs,
@@ -126,25 +134,85 @@ class RunDiagnosticScanUseCase {
           (ruleViolations.isNotEmpty ? ruleViolations.first.description : null),
       modelLimitations: aiResult?.limitations,
       diagnosisSource: diagnosisSource,
+      isAiAvailable: isAiAvailable,
       confidenceScore:
-          aiResult?.confidenceScore ?? (dtcs.isNotEmpty ? 0.89 : 0.99),
-      minCostUsd: dtcs.isNotEmpty ? 85.0 : 0.0,
-      maxCostUsd: dtcs.isNotEmpty ? 165.0 : 0.0,
-    );
+          aiResult?.confidenceScore ?? (hasIssues ? 0.89 : 0.99),
+      minCostUsd: hasIssues ? 85.0 : 0.0,
+      maxCostUsd: hasIssues ? 165.0 : 0.0,
+    ));
+  }
 
-    return Success(report);
+  static MeasuredEvidence _mergeLiveTelemetry(
+    MeasuredEvidence base,
+    TelemetrySnapshot? live,
+  ) {
+    if (live == null) return base;
+    return MeasuredEvidence(
+      detectedDtcs: base.detectedDtcs,
+      coolantTempC: live.coolantTempC,
+      batteryVoltage: live.batteryVoltage,
+      engineRpm: live.engineRpm,
+      vehicleSpeedKmH: live.vehicleSpeedKmH,
+      engineLoadPercent: live.engineLoadPercent,
+      shortTermFuelTrimPercent: base.shortTermFuelTrimPercent,
+      longTermFuelTrimPercent: base.longTermFuelTrimPercent,
+      measuredAt: live.timestamp.isAfter(base.measuredAt)
+          ? live.timestamp
+          : base.measuredAt,
+    );
+  }
+
+  Future<AiAnalyzeResponse?> _tryAnalyzeRemotely({
+    required List<DtcFault> dtcs,
+    required MeasuredEvidence evidence,
+    required bool arabic,
+  }) async {
+    final gateway = _aiGateway;
+    if (gateway == null) return null;
+    try {
+      return await gateway.analyze(
+        vehicle: _vehicleContextProvider(),
+        dtcs: dtcs,
+        evidence: evidence,
+        lang: arabic ? 'ar' : 'en',
+      );
+    } catch (e, st) {
+      dev.log(
+        'AI gateway failed, switching to offline ECU + RuleEngine report: $e',
+        stackTrace: st,
+        name: 'RunDiagnosticScanUseCase',
+      );
+      return null;
+    }
   }
 
   static List<DtcFault> _localizeKnownDtcsArabic(List<DtcFault> dtcs) {
     const arDescriptions = <String, String>{
       'P0301': 'تقطيع في احتراق الأسطوانة رقم 1',
+      'P0303': 'تقطيع في احتراق الأسطوانة رقم 3',
       'P0171': 'خليط الوقود فقير جداً (بنك 1)',
       'P0420': 'كفاءة المحول الحفاز أقل من الحد المطلوب (بنك 1)',
       'P0562': 'انخفاض جهد نظام الشحن / البطارية',
+      'P0217': 'ارتفاع مفرط في حرارة سائل تبريد المحرك',
+      'P0101': 'انحراف قراءة حساس تدفق الهواء MAF',
+      'P0133': 'بطء استجابة حساس الأكسجين الأمامي (B1S1)',
+      'P0128': 'حرارة سائل التبريد أقل من درجة فتح الثرموستات',
+      'P0401': 'ضعف تدفق نظام إعادة تدوير العادم EGR',
+      'P0442': 'تسريب بسيط في نظام أبخرة الوقود EVAP',
+      'P0505': 'خلل في نظام التحكم في سرعة الخمول (Idle)',
+      'P0113': 'ارتفاع جهد دائرة حساس حرارة الهواء الداخل IAT',
+      'P0500': 'عطل في حساس سرعة المركبة VSS',
     };
     const arSystems = <String, String>{
       'Powertrain': 'منظومة الحركة والمحرك',
       'Fuel & Air Metering': 'نظام الوقود والهواء',
+      'Cooling System': 'نظام التبريد',
+      'Charging / Electrical': 'منظومة الشحن والكهرباء',
+      'Emissions': 'منظومة العادم والانبعاثات',
+      'Fuel System': 'نظام ضخ الوقود',
+      'Evaporative Emissions': 'نظام تبخير الوقود',
+      'Idle Control': 'التحكم في ثبات المحرك',
+      'Powertrain / Speed Sensor': 'حساس سرعة المركبة',
     };
 
     return dtcs
@@ -159,73 +227,64 @@ class RunDiagnosticScanUseCase {
         .toList();
   }
 
-  static List<RankedCause> _fallbackCauses(bool arabic) {
-    if (arabic) {
-      return const [
-        RankedCause(
-          cause: 'ضعف أو عطل في موبينة الإشعال (الأسطوانة 1)',
-          probability: 0.65,
-          description: 'انخفاض مقاومة الملف الابتدائي تحت الحمل.',
-        ),
-        RankedCause(
-          cause: 'تلف أو اتساخ شمعات الاحتراق (البوجيهات)',
-          probability: 0.25,
-          description: 'اتساع خلوص البوجيه عن المعدل القياسي 1.1 مم.',
-        ),
-        RankedCause(
-          cause: 'انسداد جزئي في رشاش الوقود (البخاخ)',
-          probability: 0.10,
-          description: 'ضعف ذرية رش الوقود على البنك الأول.',
-        ),
+  static String _offlineExplanation({
+    required List<DtcFault> dtcs,
+    required List<RuleViolation> violations,
+    required bool arabic,
+  }) {
+    final parts = <String>[];
+    if (violations.isNotEmpty) {
+      parts.add(violations.map((v) => v.description).join(' '));
+    }
+    if (dtcs.isNotEmpty) {
+      final formattedCodes =
+          dtcs.map((d) => '${d.code} (${d.description})').join(arabic ? '، ' : ', ');
+      parts.add(
+        arabic
+            ? 'الأكواد المسجلة من كمبيوتر السيارة: $formattedCodes.'
+            : 'ECU reported fault code(s): $formattedCodes.',
+      );
+    }
+    if (dtcs.isEmpty && violations.isEmpty) {
+      return arabic
+          ? 'لم يتم رصد أكواد أعطال أو تجاوزات لقواعد الأمان المحلية. التحليل السحابي غير متاح حالياً بدون إنترنت.'
+          : 'No ECU fault codes or local RuleEngine threshold violations detected. Cloud AI analysis requires an internet connection.';
+    }
+    parts.add(
+      arabic
+          ? 'التحليل الذكي غير متاح حالياً (لا يوجد اتصال بالإنترنت)، لذا لم يتم توليد أسباب احتمالية بالذكاء الاصطناعي. أعد المحاولة عند توفر الإنترنت.'
+          : 'Cloud AI analysis is unavailable offline, so probabilistic root causes were not synthesized. Reconnect to the internet and retry for full AI analysis.',
+    );
+    return parts.join('\n\n');
+  }
+
+  static List<String> _offlineNextSteps({
+    required List<DtcFault> dtcs,
+    required List<RuleViolation> violations,
+    required bool arabic,
+  }) {
+    if (violations.any((v) => v.severity == DtcSeverity.critical)) {
+      return [
+        arabic
+            ? 'أوقف السيارة في مكان آمن وأطفئ المحرك فوراً لتفادي تلف المحرك، واطلب الفحص الفني قبل متابعة القيادة.'
+            : 'Pull over safely and shut down the engine immediately to prevent severe mechanical damage.',
       ];
     }
-    return const [
-      RankedCause(
-        cause: 'Ignition Coil Failure (Cylinder 1)',
-        probability: 0.65,
-        description: 'Primary coil resistance out of specification under load.',
-      ),
-      RankedCause(
-        cause: 'Fouled or Worn Spark Plug',
-        probability: 0.25,
-        description: 'Electrode gap exceeds standard 1.1mm clearance.',
-      ),
-      RankedCause(
-        cause: 'Clogged Fuel Injector Nozzle',
-        probability: 0.10,
-        description: 'Partial spray atomization blockage on Bank 1.',
-      ),
+    if (violations.isNotEmpty) {
+      return [violations.first.description];
+    }
+    if (dtcs.isEmpty) {
+      return [
+        arabic
+            ? 'تابع القيادة بشكل طبيعي، وأعد التحليل بالذكاء الاصطناعي عند توفر الإنترنت لمراجعة الاتجاهات التنبؤية.'
+            : 'No immediate action required locally. Reconnect online if you want AI predictive trend analysis.',
+      ];
+    }
+    final codes = dtcs.map((d) => d.code).join(', ');
+    return [
+      arabic
+          ? 'اتصل بالإنترنت واضغط «إعادة محاولة التحليل الذكي»، أو اعرض الأكواد المسجلة ($codes) على فني صيانة معتمد.'
+          : 'Connect to the internet and tap Retry AI Analysis, or share scanned ECU code(s) ($codes) with a certified technician.',
     ];
-  }
-
-  static String _fallbackExplanation(bool hasDtcs, bool arabic) {
-    if (arabic) {
-      return hasDtcs
-          ? 'تم رصد عدم انتظام في الاحتراق بالأسطوانة 1 مع ارتفاع في تصحيح الوقود. يمكن قيادة السيارة بسرعات هادئة مؤقتاً مع التوصية بالفحص القريب.'
-          : 'تعمل كافة حساسات المحرك ومنظومة الانبعاثات ضمن الحدود القياسية الطبيعية.';
-    }
-    return hasDtcs
-        ? 'Combustion irregularity detected in Cylinder 1 accompanied by positive fuel trims. '
-            'Vehicle remains drivable at moderate speeds, but rapid inspection is advised.'
-        : 'All powertrain sensors and emission monitoring systems operate within nominal tolerances.';
-  }
-
-  static List<String> _fallbackNextSteps(bool hasDtcs, bool arabic) {
-    if (arabic) {
-      return hasDtcs
-          ? const [
-              'بدّل موبينة الأسطوانة 1 مع الأسطوانة 2 وتأكد هل انتقل الكود إلى P0302.'
-            ]
-          : const [
-              'تابع القيادة بشكل طبيعي، وموعد الصيانة الدورية القادم بعد 10,000 كم.'
-            ];
-    }
-    return hasDtcs
-        ? const [
-            'Swap Cylinder 1 ignition coil with Cylinder 2 and verify if DTC moves to P0302.'
-          ]
-        : const [
-            'Continue normal driving routine. Next preventive maintenance at 10,000 km.'
-          ];
   }
 }

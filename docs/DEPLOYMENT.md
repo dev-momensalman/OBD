@@ -1,18 +1,19 @@
 # 🚀 DEPLOYMENT.md — CI/CD, Build & Release Pipeline
 
-> **Platforms:** Android (APK / App Bundle) & iOS (IPA) • Firebase App Hosting
+> **Platforms:** Android (APK / App Bundle) & iOS (IPA) • Supabase Direct & Vercel AI Engine
 
 ---
 
 ## 1. Build Flavors & Environments
 
-The app supports three build environments configured via compile-time variables:
+The app supports runtime configuration via `--dart-define` / `AppEnv`:
 
-| Environment | Flavor | Purpose | Backend URL / Firebase Project |
-|---|---|---|---|
-| **Development** | `dev` | Local development & unit testing (Mock Simulator active) | `obd-project-dev` |
-| **Staging** | `staging` | Hardware benchtop & QA testing | `obd-project-staging` |
-| **Production** | `prod` | Official release for real vehicles and workshops | `obd-project-prod` |
+| Variable / Setting | Default / Target | Purpose |
+|---|---|---|
+| `SUPABASE_URL` | `https://euekmlrxktgywjdzclvl.supabase.co` | Supabase Auth, PostgREST & Storage project |
+| `SUPABASE_ANON_KEY` | Supplied via `--dart-define` | Public Supabase client key (protected by RLS) |
+| `AI_ENGINE_BASE_URL` | `https://obd-ai-engine.vercel.app` | Hybrid AI microservice (`/api/health`, `/api/scenarios`, `/api/analyze`) |
+| `USE_MOCK_DATA` | `true` (Simulator) / `false` (Physical BLE + Live Cloud) | Toggles hardware/simulator acquisition |
 
 ---
 

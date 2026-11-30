@@ -1,83 +1,49 @@
-# 🎨 UI_UX_SPEC.md — Design System & Interaction Specification
+# 🎨 UI_UX_SPEC.md — Light Figma Design System & Dual-Skin Cockpit HUD
 
-> **Theme:** Dark Automotive Cockpit • High-Contrast HUD • Glassmorphism  
-> **Target Framework:** Flutter • Responsive & Adaptive UI
+> **Design System:** Light Figma Material 3 Theme (`AppTheme.lightTheme`, `AppColors`) + Dual-Skin Telemetry Cluster (`CockpitClusterView` & `CockpitHudPage`)  
+> **Typography:** `Inter` via `google_fonts` (`GoogleFonts.interTextTheme()`)  
+> **Localization:** Bilingual Arabic (`ar`, RTL) & English (`en`, LTR) via `flutter gen-l10n`
 
 ---
 
-## 1. Visual Theme & Color Palette
+## 1. Visual Color Tokens (`lib/core/constants/app_colors.dart`)
 
-The interface is engineered to evoke high-tech vehicle telematics with deep contrast for low glare inside vehicle cabins during day or night driving.
-
-```mermaid
-pie title Color Palette Usage in UI
-    "Surface Dark (#0B0F19)" : 55
-    "Card Glass (#151D2E)" : 25
-    "Cyan Accent / Normal (#00E5FF)" : 10
-    "Amber Warning (#FFB300)" : 6
-    "Crimson Critical (#FF1744)" : 4
-```
-
-| Token Name | Hex Code | Purpose / Semantic Context |
+| Token | Hex | Role |
 |---|---|---|
-| `bg_surface` | `#0B0F19` | Main application background (Deep Midnight Carbon) |
-| `card_surface` | `#151D2E` | Container cards, bottom navigation bar, modal sheets |
-| `card_border` | `#232E48` | Subtle borders for glassmorphism panels |
-| `accent_cyan` | `#00E5FF` | Primary action buttons, active tab indicators, normal readings |
-| `accent_teal` | `#00BFA5` | Healthy vehicle status badges (100% Health, PASS checks) |
-| `warning_amber` | `#FFB300` | Warning DTCs, moderate thermal elevation, pending inspection |
-| `critical_red` | `#FF1744` | Immediate safety stops, critical DTCs (Overheating, Brake fail) |
-| `text_primary` | `#F8FAFC` | Main headings, high-priority telemetry numbers |
-| `text_secondary` | `#94A3B8` | Subtitles, parameter units (`RPM`, `km/h`, `°C`), timestamps |
+| `surfaceLight` | `#F8FAFC` | Primary scaffold background across app tabs & inner flows |
+| `Colors.white` | `#FFFFFF` | Cards, bottom nav bar, home cockpit card container |
+| `surfaceMuted` | `#F1F5F9` | Subtle grouped containers and input backgrounds |
+| `borderLight` | `#E2E8F0` | Standard hairline dividers & card strokes |
+| `borderBlue` | `#D9E2F0` | Accent border on interactive diagnostic/home cards |
+| `brandPrimary` | `#114AA6` | Primary interactive brand accents & highlights |
+| `brandMedium` | `#003FB8` | ElevatedButton fills & active focus controls |
+| `brandDark` | `#002264` | Secondary dark brand surfaces & active pills |
+| `headerTop` / `headerBottom` | `#000C24` ➔ `#002F8A` | `CurvedPageHeader` top gradient & Home header backdrop |
+| `textPrimary` | `#0F172A` | Primary body headings & metric readouts |
+| `textSecondary` | `#64748B` | Supporting subtitles & metadata |
+| `successGreen` / `successMint` | `#16A34A` / `#1FC16B` | Normal system health & clear scan checks |
+| `warningAmber` | `#F59E0B` | Elevated caution thresholds (thermal/fuel trim warnings) |
+| `errorRed` | `#DC2626` | Critical fault severity, overheating >115°C, offline error alerts |
 
 ---
 
-## 2. Typography Guidelines (Google Fonts: Outfit / Space Grotesk)
+## 2. Navigation Architecture & Route Map (`AppRoutes`)
 
-| Style Variant | Font Family | Size | Weight | Line Height | Usage |
-|---|---|---|---|---|---|
-| `Display Hero` | `Outfit` | `36sp` | Bold (700) | `44sp` | Big Speedometer / Tachometer Numbers |
-| `Headline 1` | `Outfit` | `24sp` | SemiBold (600) | `30sp` | Screen Headers, Health Score (e.g. 94/100) |
-| `Headline 2` | `Outfit` | `18sp` | Medium (500) | `24sp` | Card Titles, Diagnostic Section Names |
-| `Body Regular`| `Outfit` | `14sp` | Regular (400) | `20sp` | Diagnostic Explanations, User Guides |
-| `Telemetry Code`| `Space Grotesk`| `13sp` | Medium (500) | `16sp` | DTC Code tags (`P0301`), Hex byte packets |
-
----
-
-## 3. Atomic Widgets & Components
-
-### A. Telemetry Gauge Widget (`CockpitRadialGauge`)
-- Circular SVG/CustomPainter gauge with glowing gradient arc.
-- Center displays live numerical value + secondary unit label.
-- Color dynamically transitions: Cyan (Safe: 0-85°C) ➔ Amber (Warning: 86-105°C) ➔ Red (Hazard: >105°C).
-
-### B. Diagnostic Trouble Code Card (`DtcCodeCard`)
-- Glassmorphic card displaying:
-  - DTC Badge (e.g., `P0301` in red/amber font with pill border)
-  - Plain-language title (e.g., "Cylinder 1 Misfire Detected")
-  - System Tag (e.g., `Powertrain / Ignition`)
-  - Freeze-Frame Quick Peek button (expands to show Engine Load, RPM, Temp at trigger time).
-
-### C. Severity Alert Banner (`SeverityBanner`)
-- Three distinct variants:
-  - 🟢 **Healthy / Minor:** "Vehicle operating within normal tolerances."
-  - 🟡 **Caution / Service Soon:** "Fault detected. Safe to drive, but inspect within 300 km."
-  - 🔴 **Critical / Immediate Stop:** "Severe engine hazard detected. Turn off vehicle immediately."
-
-### D. AI Explanation & Disclaimers Box
-- Displays plain-language AI synthesis with an explicit badge: `[🤖 AI Augmented Analysis - Probabilistic]`.
-- Footnote with legal safety disclaimer per SRS Section 6.2.
+The main authenticated shell (`HomePage`) presents 5 core navigation destinations via `CurvedBottomNavBar` plus dedicated full-screen routes in `app_router.dart`:
+1. **Home (`/home`):** `HomeHeader`, `CockpitClusterView` (pearl-white light cluster skin `assets/images/cockpit_cluster_skin_light.png` inside `#FFFFFF` card, clickable to launch `/cockpit-hud`), `SystemHealthCard` (light-blue gradient health status card), `LiveTelemetrySection`, and `ActiveWorkshopCard`.
+2. **Activity (`/activity`):** `ActivityHistoryPage` displaying chronological scan & repair records.
+3. **Diagnose (`/pre-check` ➔ `/scan` ➔ `/report-summary` & `/report-causes`):** Stepwise pre-check (`DiagnosisStepPrecheck`), active scanning animation (`DiagnosisStepScanning`), completed summary (`DiagnosisStepCompleted`), live sensor monitor (`LiveDataPage`), and epistemic cause breakdown (`ReportCausesPage`).
+4. **Centers (`/service-centers-list` & `/service-centers-map`):** `ServiceCentersPage` with map/list toggle, `CenterDetailsPage`, `BookAppointmentPage`, and `BookingConfirmPage`.
+5. **Profile (`/profile`):** `ProfilePage` linking to `EditProfilePage`, `MyVehiclePage` (`/my-vehicle`, `/add-vehicle`, `/edit-vehicle`), `MyDevicePage` (`/my-device` — BLE ESP32 pairing + scenario simulation controls), `NotificationsPage`, `HelpSupportPage`, `PrivacyDataPage`, and `LanguageUnitsPage`.
 
 ---
 
-## 4. Application Screen Wireframes & Navigation Tree
+## 3. Dual-Skin Cockpit HUD (`CockpitClusterView` & `CockpitHudPage`)
+- **Home Card Skin:** `AppAssets` light pearl-white cluster (`assets/images/cockpit_cluster_skin_light.png`) with animated RPM & Speed needles aligned inside crisp `#FFFFFF` elevation geometry.
+- **Fullscreen Night HUD (`/cockpit-hud`):** Dark carbon skin (`assets/images/cockpit_cluster_skin.png`) optimized for low-glare cabin driving views, digital coolant/battery readouts, and instant alert indicators.
 
-The application is structured into four primary bottom navigation tabs:
+---
 
-```
-[Main Navigation Bar]
-├── 🏠 Tab 1: Cockpit Dashboard (Health Score, Live Gauges, Quick Scanner Bar)
-├── 🔍 Tab 2: Diagnostic Scan (Run Scan, Active DTCs, AI Report, Freeze-Frame)
-├── 🛠️ Tab 3: Service & Repairs (Map Finder, Cost Estimator, Work Order Tracker)
-└── 🚗 Tab 4: My Garage & History (Vehicle Profile, Past Reports, Connection Settings)
-```
+## 4. Safety & Offline UX Mandates
+- **System Overlays:** Native OS status bar and gesture navigation are preserved via `SafeArea`; no Figma mockup status bars.
+- **Epistemic Clarity:** Sensor telemetry (`MeasuredEvidence`, `RuleEngine`) and AI hypotheses (`AiAnalyzeResponse`) remain visually separated. `AiInferenceBadge` renders ONLY when AI inference succeeded online; when offline, an explicit warning card informs the user that only local DTCs + safety rules are shown and provides a Retry button.

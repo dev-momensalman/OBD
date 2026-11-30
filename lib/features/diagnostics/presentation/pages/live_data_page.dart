@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_state.dart';
 import '../bloc/dashboard_cubit.dart';
 import '../bloc/dashboard_state.dart';
 
@@ -23,43 +21,34 @@ class _LiveDataPageState extends State<LiveDataPage> {
   bool _isPaused = false;
   Timer? _telemetryTimer;
 
-  // Fallback telemetry values when no ancestor DashboardCubit exists (or paused snapshot)
   int _rpm = 780;
   double _voltage = 13.8;
   final int _fuelTrim = 18;
   int _engineLoad = 24;
   int _coolantTemp = 96;
-  int _speed = 0;
   final int _throttle = 14;
   final int _mapPressure = 34;
 
-  bool _hasDashboardCubit(BuildContext context) {
-    try {
-      context.read<DashboardCubit>();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  SettingsState _readSettings(BuildContext context) {
-    try {
-      return context.watch<SettingsCubit>().state;
-    } catch (_) {
-      return const SettingsState();
-    }
-  }
+  // Frozen values captured at pause time so build() remains pure without mutations.
+  int? _frozenRpm;
+  double? _frozenVoltage;
+  int? _frozenEngineLoad;
+  int? _frozenCoolantTemp;
+  int? _frozenSpeed;
 
   @override
   void initState() {
     super.initState();
     _telemetryTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
-      if (!_isPaused && mounted && !_hasDashboardCubit(context)) {
+      if (!_isPaused &&
+          mounted &&
+          context.readOrNull<DashboardCubit>() == null) {
         setState(() {
-          _rpm = 775 + (DateTime.now().millisecond % 25);
-          _voltage = 13.7 + ((DateTime.now().millisecond % 3) * 0.1);
-          _engineLoad = 23 + (DateTime.now().millisecond % 3);
-          _coolantTemp = 95 + (DateTime.now().millisecond % 3);
+          final ms = DateTime.now().millisecond;
+          _rpm = 775 + (ms % 25);
+          _voltage = 13.7 + ((ms % 3) * 0.1);
+          _engineLoad = 23 + (ms % 3);
+          _coolantTemp = 95 + (ms % 3);
         });
       }
     });
@@ -71,30 +60,54 @@ class _LiveDataPageState extends State<LiveDataPage> {
     super.dispose();
   }
 
+  void _togglePause(DashboardState? dashboardState) {
+    setState(() {
+      _isPaused = !_isPaused;
+      if (_isPaused) {
+        final t = dashboardState?.telemetry;
+        _frozenRpm = t?.engineRpm.toInt() ?? _rpm;
+        _frozenVoltage = t?.batteryVoltage ?? _voltage;
+        _frozenEngineLoad = t?.engineLoadPercent.toInt() ?? _engineLoad;
+        _frozenCoolantTemp = t?.coolantTempC.toInt() ?? _coolantTemp;
+        _frozenSpeed = t?.vehicleSpeedKmH.toInt() ?? 0;
+      } else {
+        _frozenRpm = null;
+        _frozenVoltage = null;
+        _frozenEngineLoad = null;
+        _frozenCoolantTemp = null;
+        _frozenSpeed = null;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final settings = _readSettings(context);
+    final settings = watchSettingsState(context);
+    final dashboardState = context.watchOrNull<DashboardCubit>()?.state;
+    final live = dashboardState?.telemetry;
 
-    DashboardState? dashboardState;
-    try {
-      dashboardState = context.watch<DashboardCubit>().state;
-    } catch (_) {}
-
-    if (!_isPaused && dashboardState?.telemetry != null) {
-      final t = dashboardState!.telemetry!;
-      _rpm = t.engineRpm.toInt();
-      _voltage = t.batteryVoltage;
-      _engineLoad = t.engineLoadPercent.toInt();
-      _coolantTemp = t.coolantTempC.toInt();
-      _speed = t.vehicleSpeedKmH.toInt();
-    }
+    final rpm = _isPaused
+        ? (_frozenRpm ?? _rpm)
+        : (live?.engineRpm.toInt() ?? _rpm);
+    final voltage = _isPaused
+        ? (_frozenVoltage ?? _voltage)
+        : (live?.batteryVoltage ?? _voltage);
+    final engineLoad = _isPaused
+        ? (_frozenEngineLoad ?? _engineLoad)
+        : (live?.engineLoadPercent.toInt() ?? _engineLoad);
+    final coolantTemp = _isPaused
+        ? (_frozenCoolantTemp ?? _coolantTemp)
+        : (live?.coolantTempC.toInt() ?? _coolantTemp);
+    final speed = _isPaused
+        ? (_frozenSpeed ?? 0)
+        : (live?.vehicleSpeedKmH.toInt() ?? 0);
 
     final displayCoolant = settings.usesFahrenheit
-        ? ((_coolantTemp * 9.0 / 5.0) + 32.0).toInt()
-        : _coolantTemp;
+        ? ((coolantTemp * 9.0 / 5.0) + 32.0).toInt()
+        : coolantTemp;
     final displaySpeed =
-        settings.usesMiles ? (_speed * 0.621371).toInt() : _speed;
+        settings.usesMiles ? (speed * 0.621371).toInt() : speed;
     final speedUnit = settings.usesMiles ? 'mph' : 'Km / h';
 
     return Scaffold(
@@ -138,8 +151,8 @@ class _LiveDataPageState extends State<LiveDataPage> {
                       status: l10n.statusNormal,
                       statusColor: const Color(0xFF1FC16B),
                       unit: l10n.unitRpm,
-                      value: '$_rpm',
-                      progress: (_rpm / 3000).clamp(0.0, 1.0),
+                      value: '$rpm',
+                      progress: (rpm / 3000).clamp(0.0, 1.0),
                       gaugeColor: const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
@@ -147,8 +160,8 @@ class _LiveDataPageState extends State<LiveDataPage> {
                       status: l10n.statusNormal,
                       statusColor: const Color(0xFF1FC16B),
                       unit: l10n.unitVolt,
-                      value: _voltage.toStringAsFixed(1),
-                      progress: (_voltage / 16.0).clamp(0.0, 1.0),
+                      value: voltage.toStringAsFixed(1),
+                      progress: (voltage / 16.0).clamp(0.0, 1.0),
                       gaugeColor: const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
@@ -165,21 +178,22 @@ class _LiveDataPageState extends State<LiveDataPage> {
                       status: l10n.statusMedium,
                       statusColor: const Color(0xFFDFB400),
                       unit: '%',
-                      value: '$_engineLoad',
-                      progress: (_engineLoad / 100).clamp(0.0, 1.0),
+                      value: '$engineLoad',
+                      progress: (engineLoad / 100).clamp(0.0, 1.0),
                       gaugeColor: const Color(0xFFDFB400),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorCoolantTemp,
-                      status:
-                          _coolantTemp >= 105 ? l10n.statusHigh : l10n.statusNormal,
-                      statusColor: _coolantTemp >= 105
+                      status: coolantTemp >= 105
+                          ? l10n.statusHigh
+                          : l10n.statusNormal,
+                      statusColor: coolantTemp >= 105
                           ? const Color(0xFFD00416)
                           : const Color(0xFF1FC16B),
                       unit: settings.tempUnit,
                       value: '$displayCoolant',
-                      progress: (_coolantTemp / 120).clamp(0.0, 1.0),
-                      gaugeColor: _coolantTemp >= 105
+                      progress: (coolantTemp / 120).clamp(0.0, 1.0),
+                      gaugeColor: coolantTemp >= 105
                           ? const Color(0xFFD00416)
                           : const Color(0xFF1FC16B),
                     ),
@@ -189,7 +203,7 @@ class _LiveDataPageState extends State<LiveDataPage> {
                       statusColor: const Color(0xFF1FC16B),
                       unit: speedUnit,
                       value: '$displaySpeed',
-                      progress: (_speed / 200).clamp(0.0, 1.0),
+                      progress: (speed / 200).clamp(0.0, 1.0),
                       gaugeColor: const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
@@ -234,9 +248,7 @@ class _LiveDataPageState extends State<LiveDataPage> {
                     child: SizedBox(
                       height: 52,
                       child: OutlinedButton(
-                        onPressed: () {
-                          setState(() => _isPaused = !_isPaused);
-                        },
+                        onPressed: () => _togglePause(dashboardState),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF003FB8),
                           side: const BorderSide(color: Color(0xFFD2D2D2)),

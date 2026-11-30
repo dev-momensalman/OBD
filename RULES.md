@@ -16,10 +16,10 @@
    - هذه الطبقات هي مجرد ديكور ومحاكاة للكانفاس في فيجما؛ يمنع منعاً باتاً تحويلها إلى Widgets أو تضمينها في واجهات الشاشات.
    - نعتمد حصراً على نظام التشغيل الحقيقي في الهاتف للتعامل مع شريط الحالة وشريط التنقل عبر `SafeArea` و `SystemUiOverlayStyle`.
 3. **استخدام Cubit المباشر وتجنب تعقيدات Bloc غير الضرورية:**
-   - نستخدم **`Cubit`** لمعظم الحالات (`AuthCubit`, `VehicleCubit`, `BookingCubit`) لتحديث الحالة بدوال نظيفة ومباشرة (`emit`).
+   - نستخدم **`Cubit`** لمعظم الحالات (`AuthCubit`, `VehicleCubit`, `DashboardCubit`, `WorkshopsCubit`, `ProfileCubit`) لتحديث الحالة بدوال نظيفة ومباشرة (`emit`).
    - نلجأ إلى `Bloc` فقط إذا كنا بحاجة ماسة لمعالجة متقدمة لتدفقات الأحداث (`Event Transformers / Debounce`).
-3. **ممنوع المكتبات الخارجية المجهولة (No Bloated Dependencies):**
-   - الاعتماد التام على مكتبات فلاتر الرسمية والمستقرة فقط (`flutter_bloc`, `get_it`, `equatable`, `google_fonts`, `flutter_blue_plus`).
+4. **ممنوع المكتبات الخارجية المجهولة (No Bloated Dependencies):**
+   - الاعتماد التام على المكتبات المعتمدة في `pubspec.yaml` فقط (`flutter_bloc`, `get_it`, `equatable`, `google_fonts`, `supabase_flutter`, `dio`, `flutter_svg`, `audioplayers`, `shared_preferences`, `flutter_blue_plus`) وتجنب الحزم غير المبررة أو المهجورة مثل `dartz` أو `firebase_*`.
    - ممنوع تنزيل حزم UI غريبة يمكن كتابتها في 10 أسطر كود بـ `Container` أو `CustomPainter`.
 4. **البساطة والوضوح أولاً (Keep It Simple & Explicit):**
    - الكود المقروء الذي يفهمه أي مطور في دقيقة واحدة أفضل 100 مرة من كود معقد ومليء بالـ Generics المجردة غير المبررة.
@@ -67,29 +67,30 @@
 
 ```
 lib/
-├── core/                  # الأدوات المشتركة (الثوابت، فك المعادلات، الألوان، الثيم)
-├── domain/                # قلب المنطق (Pure Dart): الكيانات والواجهات فقط بدون فلاتر
-├── data/                  # مصادر البيانات والمحاكي والـ Repositories الفعلية
-└── presentation/          # الشاشات والـ Cubits والمكونات التفاعلية
+├── core/                  # الأدوات المشتركة (AppEnv، الألوان، الثيم، الشبكة، Result<S, F>، PidDecoder)
+└── features/              # هيكل Feature-First لكل نطاق (auth, diagnostics, history, home, onboarding, profile, settings, splash, vehicle, workshops)
+    └── <feature>/
+        ├── domain/        # قلب المنطق (Pure Dart): الكيانات وعقود المستودعات والـ UseCases
+        ├── data/          # مصادر البيانات (Supabase / Vercel AI / BLE FFE0 / Mock) والـ Models والـ Repositories
+        └── presentation/  # الشاشات والـ Cubits والمكونات التفاعلية
 ```
 
 1. **قاعدة الـ Pure Domain:**
-   - مجلد `lib/domain/` ممنوع يحتوي على أي `import 'package:flutter/...'` أو أي مكتبة خارجية.
+   - مجلدات `domain/` داخل أي Feature ممنوع أن تحتوي على أي `import 'package:flutter/...'` أو `supabase_flutter` أو `dio` أو `flutter_blue_plus`.
 2. **نمط التبديل الفوري بالـ Mock (Feature Toggle):**
-   - يجب أن يدعم التطبيق التبديل بين `MockDataSource` و `RemoteDataSource` عبر مفتاح واحد في `injection_container.dart` حتى لا يتعطل العمل بانتظار الباك إند أو وجود سيارة حقيقية.
-3. **أمان الـ Immutability:**
-   - جميع كائنات الـ Entities وحالات الـ States يجب أن ترث من `Equatable` وتكون `const` ومحمية من التعديل العشوائي.
+   - يجب أن يدعم التطبيق التبديل بين `MockObdDataSource` و `BleObdDataSource` (ESP32 BLE `0000FFE0`) ومصادر `Supabase` عبر إعدادات `injection_container.dart` و `AppEnv`، مع منع هلوسة أو تصنيع أي أسباب عطل عند انقطاع الإنترنت.
+3. **أمان الـ Immutability والنتائج الآمنة:**
+   - جميع كائنات الـ Entities وحالات الـ States يجب أن ترث من `Equatable` وتكون `const` ومحمية من التعديل العشوائي، وتعتمد المستودعات على `Result<S, F>` في `lib/core/utils/result.dart`.
 
 ---
 
 ## 🎨 5. معايير التصميم والـ UI/UX القياسي
 
-1. **ثيم مقصورة القيادة المظلم (Dark Cockpit Palette):**
-   - الخلفية: Midnight Carbon (`#0B0F19`)
-   - كروت الواجهة: Deep Card Glass (`#151D2E`)
-   - الحالات الطبيعية: Cyan Accent (`#00E5FF`) أو Teal (`#00BFA5`)
-   - التحذيرات: Amber Warning (`#FFB300`)
-   - الأعطال الخطيرة: Crimson Critical (`#FF1744`)
+1. **نظام التصميم الفاتح (Light Figma Palette) وثيمات مقصورة القيادة المزدوجة:**
+   - خلفية التطبيق العامة (`AppTheme.lightTheme`): Surface Light (`#F8FAFC`) والبطاقات البيضاء (`#FFFFFF`) مع حدود `borderLight` (`#E2E8F0`) وخط `Inter` (`GoogleFonts.interTextTheme`).
+   - ألوان الهوية: Brand Primary (`#114AA6`), Brand Medium (`#003FB8`), Header Gradient (`#000C24` ➔ `#002F8A`).
+   - الحالات الدلالية (`AppColors`): Success (`#16A34A`), Warning Amber (`#F59E0B`), Critical Error (`#DC2626`).
+   - العداد التفاعلي (`CockpitClusterView`): سكن فاتح (`cockpit_cluster_skin_light.png`) داخل بطاقة `#FFFFFF` في الشاشة الرئيسية، مع دعم الوضع الليلي (`cockpit_cluster_skin.png`) داخل شاشة `CockpitHudPage`.
 2. **سلاسة الأداء ومعدل الإطارات:**
    - معدل تحديث العدادات اللحظية يجب أن لا يقل عن 60 FPS مع استهلاك ذاكرة منخفض.
    - حظر العمليات الحسابية الثقيلة داخل دالة `build()` لأي Widget.

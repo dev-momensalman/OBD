@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../injection_container.dart' as di;
@@ -10,7 +11,6 @@ import '../bloc/history_cubit.dart';
 import '../bloc/history_state.dart';
 
 /// Authentic Activity & Diagnostic History Page matching Figma Node 118:74
-/// Connected via Clean Architecture (Cubit -> UseCase -> Repository -> DataSource)
 class ActivityHistoryPage extends StatelessWidget {
   final VoidCallback? onBack;
 
@@ -18,23 +18,12 @@ class ActivityHistoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    HistoryCubit? existing;
-    try {
-      existing = context.read<HistoryCubit>();
-    } catch (_) {}
-
+    final existing = context.readOrNull<HistoryCubit>();
     if (existing != null) {
-      if (existing.state is HistoryInitial) {
-        existing.fetchHistory();
-      }
-      return BlocProvider.value(
-        value: existing,
-        child: _ActivityHistoryView(onBack: onBack),
-      );
+      return _ActivityHistoryView(onBack: onBack);
     }
-
     return BlocProvider(
-      create: (_) => di.sl<HistoryCubit>()..fetchHistory(),
+      create: (_) => di.sl<HistoryCubit>(),
       child: _ActivityHistoryView(onBack: onBack),
     );
   }
@@ -55,6 +44,18 @@ class _ActivityHistoryViewState extends State<_ActivityHistoryView> {
   final List<String> _filters = ['All', 'Faults', 'Routine', 'Trips'];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.readOrNull<HistoryCubit>();
+      if (cubit != null && cubit.state is HistoryInitial) {
+        cubit.fetchHistory();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final filterLabels = [
@@ -68,22 +69,21 @@ class _ActivityHistoryViewState extends State<_ActivityHistoryView> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
 
-              // 1. Header Row
-              Row(
+            // 1. Fixed Header Row
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (widget.onBack != null)
                     IconButton(
                       icon: Icon(context.backIcon,
-                          color: Color(0xFF0F172A), size: 20),
+                          color: const Color(0xFF0F172A), size: 20),
                       onPressed: widget.onBack,
                     )
                   else
@@ -120,9 +120,19 @@ class _ActivityHistoryViewState extends State<_ActivityHistoryView> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+            ),
+            const SizedBox(height: 8),
 
-              // 2. Filter Pills
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 8),
+
+                    // 2. Filter Pills
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
@@ -232,9 +242,12 @@ class _ActivityHistoryViewState extends State<_ActivityHistoryView> {
                 },
               ),
 
-              const SizedBox(height: 120),
-            ],
-          ),
+                    const SizedBox(height: 120),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

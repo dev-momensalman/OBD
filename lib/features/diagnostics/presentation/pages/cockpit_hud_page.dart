@@ -3,15 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
 import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
 import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_state.dart';
 import 'package:obd_vision/features/diagnostics/presentation/widgets/dashboard_cubit_scope.dart';
 import 'package:obd_vision/features/home/presentation/widgets/cockpit_cluster_view.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
-import 'package:obd_vision/features/settings/presentation/bloc/settings_state.dart';
-import 'package:obd_vision/features/vehicle/presentation/bloc/vehicle_cubit.dart';
-import 'package:obd_vision/injection_container.dart' as di;
 
 /// Fullscreen Landscape Digital HUD screen.
 /// Reuses an existing [DashboardCubit] when launched from [HomePage] so
@@ -44,40 +41,12 @@ class _CockpitHudPageState extends State<CockpitHudPage> {
     super.dispose();
   }
 
-  String _activeVehicleName(BuildContext context) {
-    try {
-      final active = context.watch<VehicleCubit>().state.activeVehicle;
-      if (active != null) return active.name;
-    } catch (_) {}
-    if (di.sl.isRegistered<VehicleCubit>()) {
-      return di.sl<VehicleCubit>().state.activeVehicle?.name ?? 'Corolla 2018';
-    }
-    return 'Corolla 2018';
-  }
-
-  SettingsState _readSettings(BuildContext context) {
-    try {
-      return context.watch<SettingsCubit>().state;
-    } catch (_) {}
-    if (di.sl.isRegistered<SettingsCubit>()) {
-      return di.sl<SettingsCubit>().state;
-    }
-    return const SettingsState();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final settings = _readSettings(context);
-    final vehicleName = _activeVehicleName(context);
+    final settings = watchSettingsState(context);
+    final vehicleName = watchActiveVehicleName(context);
 
     return DashboardCubitScope(
-      create: () => di.sl.isRegistered<DashboardCubit>()
-          ? di.sl<DashboardCubit>()
-          : DashboardCubit(
-              streamLiveTelemetryUseCase: di.sl(),
-              runDiagnosticScanUseCase: di.sl(),
-              getConnectionStatusUseCase: di.sl(),
-            ),
       child: Scaffold(
         backgroundColor: const Color(0xFF020617),
         body: SafeArea(

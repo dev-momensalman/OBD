@@ -1,4 +1,6 @@
-class ActivityLogEntity {
+import 'package:equatable/equatable.dart';
+
+class ActivityLogEntity extends Equatable {
   final String id;
   final String date;
   final String title;
@@ -20,4 +22,17 @@ class ActivityLogEntity {
     this.detectedDtcs = const [],
     this.sensorsRecorded = 0,
   });
+
+  @override
+  List<Object?> get props => [
+        id,
+        date,
+        title,
+        subtitle,
+        healthScore,
+        isWarning,
+        severity,
+        detectedDtcs,
+        sensorsRecorded,
+      ];
 }

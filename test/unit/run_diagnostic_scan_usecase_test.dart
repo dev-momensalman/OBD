@@ -1,9 +1,47 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:obd_vision/core/errors/failures.dart';
+import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/diagnostics/data/datasources/mock_obd_datasource.dart';
 import 'package:obd_vision/features/diagnostics/data/repositories/obd_repository_impl.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/connection_status.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
+import 'package:obd_vision/features/diagnostics/domain/repositories/i_obd_repository.dart';
 import 'package:obd_vision/features/diagnostics/domain/services/rule_engine.dart';
 import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_scan_usecase.dart';
+
+class _OverheatObdRepository implements IObdRepository {
+  @override
+  Stream<ConnectionStatus> get connectionStatusStream => const Stream.empty();
+
+  @override
+  Stream<TelemetrySnapshot> streamLiveTelemetry() => const Stream.empty();
+
+  @override
+  Future<Result<List<DtcFault>, Failure>> scanActiveFaultCodes() async =>
+      const Success([]);
+
+  @override
+  Future<Result<MeasuredEvidence, Failure>> getMeasuredEvidence(
+    List<String> detectedDtcs,
+  ) async =>
+      Success(
+        MeasuredEvidence(
+          detectedDtcs: const [],
+          coolantTempC: 118.0,
+          batteryVoltage: 14.0,
+          engineRpm: 2500,
+          measuredAt: DateTime(2026, 11, 27),
+        ),
+      );
+
+  @override
+  Future<Result<void, Failure>> toggleConnection({
+    required bool usePhysicalBle,
+  }) async =>
+      const Success(null);
+}
 
 void main() {
   group('RunDiagnosticScanUseCase Business Orchestration', () {
@@ -24,19 +62,27 @@ void main() {
       mockDataSource.dispose();
     });
 
-    test('orchestrates DTCs, RuleEngine and produces full DiagnosticReport', () async {
-      final result = await useCase();
+    test(
+      'orchestrates DTCs and RuleEngine offline without fabricating root causes',
+      () async {
+        final result = await useCase();
 
-      expect(result.isSuccess, isTrue);
-      final report = result.dataOrNull;
-      expect(report, isNotNull);
-      expect(report!.dtcs.length, 2);
-      expect(report.overallSeverity, DtcSeverity.warning);
-      expect(report.vehicleHealthScore, 76);
-      expect(report.rankedCauses.length, 3);
-      expect(report.rankedCauses.first.cause, contains('Ignition Coil'));
-      expect(report.safetyDisclaimer.isNotEmpty, isTrue);
-    });
+        expect(result.isSuccess, isTrue);
+        final report = result.dataOrNull;
+        expect(report, isNotNull);
+        expect(report!.dtcs.length, 2);
+        expect(report.overallSeverity, DtcSeverity.warning);
+        expect(report.vehicleHealthScore, 76);
+        expect(report.isAiAvailable, isFalse);
+        expect(report.rankedCauses, isEmpty);
+        expect(report.diagnosisSource, contains('Offline ECU Scan'));
+        expect(
+          report.plainLanguageExplanation,
+          contains('unavailable offline'),
+        );
+        expect(report.safetyDisclaimer.isNotEmpty, isTrue);
+      },
+    );
 
     test('returns Err when repository fails to retrieve DTC codes', () async {
       mockDataSource.setShouldFailNextScan(true);
@@ -45,5 +91,50 @@ void main() {
       expect(result.isError, isTrue);
       expect(result.errorOrNull?.message, contains('BUS BUSY'));
     });
+
+    test(
+      'generates urgent critical guidance when critical telemetry violation occurs offline without DTCs',
+      () async {
+        final overheatUseCase = RunDiagnosticScanUseCase(
+          repository: _OverheatObdRepository(),
+          ruleEngine: const RuleEngine(),
+        );
+
+        final result = await overheatUseCase();
+        expect(result.isSuccess, isTrue);
+        final report = result.dataOrNull!;
+        expect(report.overallSeverity, DtcSeverity.critical);
+        expect(report.vehicleHealthScore, 45);
+        expect(report.isAiAvailable, isFalse);
+        expect(report.rankedCauses, isEmpty);
+        expect(report.safetyWarning, isNotNull);
+        expect(report.plainLanguageExplanation, isNot(contains('nominal')));
+        expect(
+          report.recommendedNextAction,
+          isNot(contains('Continue normal driving')),
+        );
+      },
+    );
+
+    test(
+      'merges live TelemetrySnapshot into MeasuredEvidence during scan',
+      () async {
+        final live = TelemetrySnapshot(
+          engineRpm: 3450,
+          vehicleSpeedKmH: 92,
+          coolantTempC: 109,
+          batteryVoltage: 13.5,
+          engineLoadPercent: 62,
+          timestamp: DateTime(2026, 11, 30, 12, 0),
+        );
+
+        final result = await useCase(liveSnapshot: live);
+        expect(result.isSuccess, isTrue);
+        final report = result.dataOrNull!;
+        expect(report.measuredEvidence.engineRpm, 3450);
+        expect(report.measuredEvidence.vehicleSpeedKmH, 92);
+        expect(report.measuredEvidence.coolantTempC, 109);
+      },
+    );
   });
 }

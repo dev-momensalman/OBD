@@ -10,23 +10,14 @@ class WorkshopsRepositoryImpl implements IWorkshopsRepository {
   const WorkshopsRepositoryImpl(this._remoteDataSource);
 
   @override
-  Future<Result<List<ServiceCenterEntity>, Failure>> getServiceCenters({String? query}) async {
+  Future<Result<List<ServiceCenterEntity>, Failure>> getServiceCenters({
+    String? query,
+  }) async {
     try {
       final models = await _remoteDataSource.getServiceCenters(query: query);
-      final entities = models.map((m) => m.toEntity()).toList();
-      return Success(entities);
+      return Success(List<ServiceCenterEntity>.unmodifiable(models));
     } catch (e) {
       return Err(ServerFailure('Failed to fetch service centers: $e'));
-    }
-  }
-
-  @override
-  Future<Result<ServiceCenterEntity, Failure>> getServiceCenterById(String id) async {
-    try {
-      final model = await _remoteDataSource.getServiceCenterById(id);
-      return Success(model.toEntity());
-    } catch (e) {
-      return Err(ServerFailure('Failed to fetch service center: $e'));
     }
   }
 }

@@ -4,7 +4,6 @@ import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/history/data/datasources/history_remote_datasource.dart';
 import 'package:obd_vision/features/history/data/repositories/history_repository_impl.dart';
 import 'package:obd_vision/features/history/domain/entities/activity_log_entity.dart';
-import 'package:obd_vision/features/history/domain/usecases/get_diagnostic_history_usecase.dart';
 import 'package:obd_vision/features/history/presentation/bloc/history_cubit.dart';
 import 'package:obd_vision/features/history/presentation/bloc/history_state.dart';
 
@@ -12,22 +11,20 @@ void main() {
   group('Diagnostic History Clean Architecture Isolation', () {
     late MockHistoryRemoteDataSource dataSource;
     late HistoryRepositoryImpl repository;
-    late GetDiagnosticHistoryUseCase useCase;
     late HistoryCubit cubit;
 
     setUp(() {
       dataSource = MockHistoryRemoteDataSource();
       repository = HistoryRepositoryImpl(dataSource);
-      useCase = GetDiagnosticHistoryUseCase(repository);
-      cubit = HistoryCubit(useCase);
+      cubit = HistoryCubit(repository);
     });
 
     tearDown(() {
       cubit.close();
     });
 
-    test('UseCase retrieves full list of ActivityLogEntity successfully', () async {
-      final result = await useCase();
+    test('Repository retrieves full list of ActivityLogEntity successfully', () async {
+      final result = await repository.getDiagnosticHistory();
 
       expect(result.isSuccess, isTrue);
       final Success<List<ActivityLogEntity>, Failure> successResult =
@@ -38,8 +35,9 @@ void main() {
       expect(logs.first.isWarning, isTrue);
     });
 
-    test('UseCase filters by Faults correctly', () async {
-      final result = await useCase(filterCategory: 'Faults');
+    test('Repository filters by Faults correctly', () async {
+      final result =
+          await repository.getDiagnosticHistory(filterCategory: 'Faults');
 
       expect(result.isSuccess, isTrue);
       final Success<List<ActivityLogEntity>, Failure> successResult =

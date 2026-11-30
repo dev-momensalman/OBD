@@ -6,41 +6,41 @@
 ---
 
 ## Epic 1: Architectural Scaffolding & Shared Core
-- [x] **TASK-101:** Initialize Flutter project (`your_flutter_app`) with Dart 3.9+ and Android/iOS/Web targets.
-- [ ] **TASK-102:** Configure `pubspec.yaml` with core dependencies (`flutter_bloc`, `get_it`, `dartz`, `fl_chart`, `google_fonts`, `flutter_blue_plus`, `firebase_core`, `cloud_firestore`).
-- [ ] **TASK-103:** Create directory layout matching Clean Architecture (`core`, `data`, `domain`, `presentation`).
-- [ ] **TASK-104:** Implement `AppTheme` with Midnight Carbon palette (`#0B0F19`), neon cyan/amber/crimson accents, and Glassmorphic decorations.
-- [ ] **TASK-105:** Implement `ServiceLocator` using `get_it` for lazy dependency injection.
+- [x] **TASK-101:** Initialize Flutter project (`obd_vision`) with Dart 3.9+ and Android/iOS/Web targets.
+- [x] **TASK-102:** Configure `pubspec.yaml` with core dependencies (`flutter_bloc`, `get_it`, `equatable`, `google_fonts`, `supabase_flutter`, `dio`, `flutter_svg`, `audioplayers`, `shared_preferences`).
+- [x] **TASK-103:** Create directory layout matching Feature-First Clean Architecture (`core` + `features/*/{domain,data,presentation}`).
+- [x] **TASK-104:** Implement `AppTheme.lightTheme` (`#F8FAFC` / `#FFFFFF` / `AppColors`) and dual-skin HUD assets (`CockpitClusterView` & `CockpitHudPage`).
+- [x] **TASK-105:** Implement dependency injection in `lib/injection_container.dart` using `get_it`.
 
 ---
 
 ## Epic 2: OBD-II Telemetry & Dual-Mode Connectivity
-- [ ] **TASK-201:** Define domain entities: `TelemetrySnapshot`, `DtcFault`, `VehicleProfile`.
-- [ ] **TASK-202:** Implement mathematical PID formula decoders (`PidDecoder`) covering RPM, Speed, ECT, MAP, MAF, Fuel Trims, Voltage.
-- [ ] **TASK-203:** Build `MockObdDataSource` capable of generating realistic continuous driving telemetry and injecting simulated faults on demand.
-- [ ] **TASK-204:** Build `BleObdDataSource` utilizing `flutter_blue_plus` with ELM327 initialization state machine (`ATZ`, `ATE0`, `0100`).
-- [ ] **TASK-205:** Implement `ObdRepositoryImpl` switching seamlessly between Physical BLE and Mock Simulator.
-- [ ] **TASK-206:** Build `DashboardCubit` providing `Stream<TelemetrySnapshot>` to the presentation layer.
-- [ ] **TASK-207:** Build UI `RadialGaugeWidget` for RPM and Speed, plus linear bar for Coolant Temperature.
+- [x] **TASK-201:** Define domain entities: `TelemetrySnapshot`, `DtcFault`, `MeasuredEvidence`, `VehicleEntity`.
+- [x] **TASK-202:** Implement mathematical PID formula decoders (`PidDecoder`) covering RPM, Speed, ECT, MAP, MAF, Fuel Trims, Voltage.
+- [x] **TASK-203:** Build `MockObdDataSource` capable of generating realistic driving telemetry, fluctuating waves, and `/api/scenarios` fault injection.
+- [x] **TASK-204:** Build `BleObdDataSource` utilizing `flutter_blue_plus` for ESP32 GATT Service `0000FFE0` (`FFE1`/`FFE2`/`FFE3` JSON protocol).
+- [x] **TASK-205:** Implement `ObdRepositoryImpl` switching seamlessly between Physical BLE and Mock Simulator.
+- [x] **TASK-206:** Build `DashboardCubit` exposing `TelemetrySnapshot`, `DiagnosticReport`, and `ConnectionStatus` streams.
+- [x] **TASK-207:** Build `CockpitClusterView` and `LiveDataPage` with real-time gauges and alert thresholds.
 
 ---
 
 ## Epic 3: Fault Diagnosis, Rule Engine & AI Engine
-- [ ] **TASK-301:** Implement DTC 2-byte bitmask decoder converting raw hex responses to SAE standard codes (e.g., `P0301`).
-- [ ] **TASK-302:** Implement Tier 1 Deterministic `RuleEngine` for safety thresholds (ECT > 115°C, Voltage < 11.8V, LTFT > +20%).
-- [ ] **TASK-303:** Implement `DiagnosticReport` entity containing severity, ranked causes, recommended next action, and confidence.
-- [ ] **TASK-304:** Implement AI Service Client communicating with Cloud Function / Gemini Flash API with strict RAG context.
-- [ ] **TASK-305:** Build `DiagnosticsCubit` managing scan lifecycle: Idle ➔ Scanning ➔ Processing AI ➔ Report Ready.
-- [ ] **TASK-306:** Build `DiagnosticReportPage` featuring `SeverityBanner`, `DtcCardWidget`, and `CauseRankingBarChart`.
+- [x] **TASK-301:** Implement DTC 2-byte bitmask decoder converting raw responses to SAE standard codes (e.g., `P0301`).
+- [x] **TASK-302:** Implement Tier 1 Deterministic `RuleEngine` for safety thresholds (ECT >= 115°C / >= 105°C, Voltage < 11.8V, |LTFT| > 20%).
+- [x] **TASK-303:** Implement `DiagnosticReport` entity separating `measuredEvidence` / `ruleFindings` from `rankedCauses` and tracking `isAiAvailable`.
+- [x] **TASK-304:** Implement `AiEngineClient` & `AiDiagnosticDataSource` integrating `/api/health`, `/api/scenarios`, and `/api/analyze` on `obd-ai-engine.vercel.app`.
+- [x] **TASK-305:** Wire `RunDiagnosticScanUseCase` + `DashboardCubit` scan lifecycle with strict offline safety (no fabricated causes when offline).
+- [x] **TASK-306:** Build `ReportSummaryPage` and `ReportCausesPage` with `AiInferenceBadge` and offline retry banner.
 
 ---
 
 ## Epic 4: Service Center Recommender & Work Order Tracker
-- [ ] **TASK-401:** Define Firestore data models for `ServiceCenter` and `WorkOrder`.
-- [ ] **TASK-402:** Implement `CostEstimatorService` computing parts & labor price ranges based on DTC severity and workshop pricing tier.
-- [ ] **TASK-403:** Build `ServiceCenterPage` rendering workshop cards with ratings, distance, and booking buttons.
-- [ ] **TASK-404:** Implement `BookingCubit` dispatching appointment creation to Firestore.
-- [ ] **TASK-405:** Build `RepairTrackerPage` listening to real-time Firestore updates and animating work order progress steps.
+- [x] **TASK-401:** Align Supabase PostgreSQL PostgREST models (`ServiceCenters`, `DiagnosticReports`, `AspNetUsers`) and Profile Auth metadata sync with safe offline fallback.
+- [x] **TASK-402:** Implement service center discovery & repair estimate display in `WorkshopsCubit`.
+- [x] **TASK-403:** Build `ServiceCentersPage` rendering workshop cards & map pins with ratings, distance, and booking CTA.
+- [ ] **TASK-404:** Dispatch authenticated appointment bookings (`BookAppointmentPage`) to Supabase `ServiceBookings`.
+- [x] **TASK-405:** Build `ActiveWorkshopCard` reflecting work order progress steps.
 
 ---
 

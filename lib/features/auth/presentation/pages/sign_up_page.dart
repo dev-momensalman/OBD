@@ -4,9 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 import '../bloc/auth_cubit.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/auth_cubit_scope.dart';
 import '../widgets/auth_header.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/terms_agreement_checkbox.dart';
@@ -17,15 +18,7 @@ class SignUpPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    try {
-      context.read<AuthCubit>();
-      return const _SignUpView();
-    } catch (_) {
-      return BlocProvider<AuthCubit>(
-        create: (_) => di.sl<AuthCubit>(),
-        child: const _SignUpView(),
-      );
-    }
+    return const AuthCubitScope(child: _SignUpView());
   }
 }
 
@@ -96,7 +89,7 @@ class _SignUpViewState extends State<_SignUpView> {
           final errorMessage = state is AuthError ? state.message : null;
 
           return SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: const ClampingScrollPhysics(),
             child: Column(
               children: [
                 AuthHeader(title: l10n.createAccountTitle),
@@ -196,24 +189,7 @@ class _SignUpViewState extends State<_SignUpView> {
 
                         // Error Banner
                         if (errorMessage != null) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEE2E2),
-                              borderRadius: BorderRadius.circular(8),
-                              border:
-                                  Border.all(color: const Color(0xFFFCA5A5)),
-                            ),
-                            child: Text(
-                              errorMessage,
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFFDC2626),
-                              ),
-                            ),
-                          ),
+                          AppErrorBanner(message: errorMessage),
                           const SizedBox(height: 12),
                         ],
 

@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 
 /// Notifications Preferences Page (Figma Node 325:2609)
 /// Allows user to toggle granular alerts: early warnings, diagnostic reports,
@@ -29,8 +30,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   void _loadSaved() {
-    if (!di.sl.isRegistered<AppPreferences>()) return;
-    final raw = di.sl<AppPreferences>().savedNotificationsJson;
+    final raw = slOrNull<AppPreferences>()?.savedNotificationsJson;
     if (raw == null || raw.isEmpty) return;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -43,8 +43,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   void _persist() {
-    if (!di.sl.isRegistered<AppPreferences>()) return;
-    di.sl<AppPreferences>().setSavedNotificationsJson(jsonEncode({
+    slOrNull<AppPreferences>()?.setSavedNotificationsJson(jsonEncode({
       'earlyWarnings': _earlyWarnings,
       'diagnosticReports': _diagnosticReports,
       'bookingUpdates': _bookingUpdates,
@@ -59,57 +58,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // 1. Curved Header
-          Container(
-            height: 124,
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF000C24),
-                  Color(0xFF002F8A),
-                ],
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(24),
-                bottomRight: Radius.circular(32),
-              ),
-            ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const RtlBackIcon(
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    context.l10n.notifications,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 40),
-              ],
-            ),
-          ),
+          CurvedPageHeader(title: context.l10n.notifications),
 
           // 2. Settings Content
           Expanded(

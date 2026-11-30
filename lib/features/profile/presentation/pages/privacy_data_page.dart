@@ -1,17 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:obd_vision/core/constants/app_routes.dart';
 import 'package:obd_vision/core/services/app_preferences.dart';
 import 'package:obd_vision/core/utils/app_actions.dart';
+import 'package:obd_vision/core/utils/bloc_lookup.dart';
 import 'package:obd_vision/core/utils/l10n_extensions.dart';
-import 'package:obd_vision/features/auth/domain/repositories/i_auth_repository.dart';
-import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubit.dart';
-import 'package:obd_vision/features/history/presentation/bloc/history_cubit.dart';
-import 'package:obd_vision/features/profile/presentation/bloc/profile_cubit.dart';
-import 'package:obd_vision/features/vehicle/presentation/bloc/vehicle_cubit.dart';
-import 'package:obd_vision/injection_container.dart' as di;
+import 'package:obd_vision/core/widgets/curved_page_header.dart';
 
 /// Privacy & Data Policy Screen (Figma Node 325:3324)
 /// Provides links to Privacy Policy, Terms of Use, Data Export, and Account Deletion,
@@ -25,57 +19,7 @@ class PrivacyDataPage extends StatelessWidget {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // 1. Curved Header
-          Container(
-            height: 124,
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF000C24),
-                  Color(0xFF002F8A),
-                ],
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(24),
-                bottomRight: Radius.circular(32),
-              ),
-            ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const RtlBackIcon(
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    context.l10n.privacyAndData,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 40),
-              ],
-            ),
-          ),
+          CurvedPageHeader(title: context.l10n.privacyAndData),
 
           // 2. Options Card
           Expanded(
@@ -121,9 +65,7 @@ class PrivacyDataPage extends StatelessWidget {
                           icon: Icons.download_rounded,
                           title: context.l10n.downloadMyData,
                           onTap: () {
-                            final prefs = di.sl.isRegistered<AppPreferences>()
-                                ? di.sl<AppPreferences>()
-                                : null;
+                            final prefs = slOrNull<AppPreferences>();
                             final payload = jsonEncode({
                               'language': prefs?.languageCode ?? 'en',
                               'distanceUnit': prefs?.distanceUnit ?? 'km',
@@ -179,30 +121,7 @@ class PrivacyDataPage extends StatelessWidget {
                                     ),
                                     onPressed: () async {
                                       Navigator.of(dlgCtx).pop();
-                                      if (di.sl.isRegistered<IAuthRepository>()) {
-                                        await di.sl<IAuthRepository>().signOut();
-                                      }
-                                      if (di.sl.isRegistered<AppPreferences>()) {
-                                        await di.sl<AppPreferences>()
-                                            .clearUserSessionData();
-                                      }
-                                      if (!context.mounted) return;
-                                      try {
-                                        context.read<ProfileCubit>().clearSession();
-                                      } catch (_) {}
-                                      try {
-                                        context.read<VehicleCubit>().resetForLogout();
-                                      } catch (_) {}
-                                      try {
-                                        context.read<HistoryCubit>().clearSession();
-                                      } catch (_) {}
-                                      try {
-                                        context.read<DashboardCubit>().clearSession();
-                                      } catch (_) {}
-                                      Navigator.of(context).pushNamedAndRemoveUntil(
-                                        AppRoutes.signIn,
-                                        (route) => false,
-                                      );
+                                      await performAppLogout(context);
                                     },
                                     child: Text(context.l10n.confirmButton),
                                   ),

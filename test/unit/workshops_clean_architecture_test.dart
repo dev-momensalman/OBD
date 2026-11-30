@@ -4,7 +4,6 @@ import 'package:obd_vision/core/utils/result.dart';
 import 'package:obd_vision/features/workshops/data/datasources/workshops_remote_datasource.dart';
 import 'package:obd_vision/features/workshops/data/repositories/workshops_repository_impl.dart';
 import 'package:obd_vision/features/workshops/domain/entities/service_center_entity.dart';
-import 'package:obd_vision/features/workshops/domain/usecases/get_service_centers_usecase.dart';
 import 'package:obd_vision/features/workshops/presentation/bloc/workshops_cubit.dart';
 import 'package:obd_vision/features/workshops/presentation/bloc/workshops_state.dart';
 
@@ -12,22 +11,20 @@ void main() {
   group('Workshops Clean Architecture Layer Isolation', () {
     late MockWorkshopsRemoteDataSource dataSource;
     late WorkshopsRepositoryImpl repository;
-    late GetServiceCentersUseCase useCase;
     late WorkshopsCubit cubit;
 
     setUp(() {
       dataSource = MockWorkshopsRemoteDataSource();
       repository = WorkshopsRepositoryImpl(dataSource);
-      useCase = GetServiceCentersUseCase(repository);
-      cubit = WorkshopsCubit(useCase);
+      cubit = WorkshopsCubit(repository);
     });
 
     tearDown(() {
       cubit.close();
     });
 
-    test('UseCase returns Success with ServiceCenterEntity list from MockDataSource', () async {
-      final result = await useCase();
+    test('Repository returns Success with ServiceCenterEntity list from MockDataSource', () async {
+      final result = await repository.getServiceCenters();
 
       expect(result.isSuccess, isTrue);
       final Success<List<ServiceCenterEntity>, Failure> successResult =

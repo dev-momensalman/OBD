@@ -39,6 +39,28 @@
 1. حمّل ملف الـ **APK** عبر الرابط أعلاه أو عبر مسح الـ **QR Code**.
 2. افتح الملف واضغط **تثبيت (Install)** (إذا طُلب منك، فعّل خيار *السماح بالتثبيت من مصادر غير معروفة*).
 
+---
+
+## 🛠️ Developer Setup & Architecture Guide
+
+| Component | Implementation |
+|---|---|
+| **App Architecture** | Flutter (Dart 3.9+) • Feature-First Clean Architecture • `Cubit` (`flutter_bloc`) • `get_it` • `Result<S, F>` |
+| **Cloud Backend** | Supabase Direct (`Auth` + `PostgREST` + `Storage`) — see [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) |
+| **Hybrid AI Engine** | Cloud microservice on Vercel (`obd-ai-engine.vercel.app`: `/api/health`, `/api/scenarios`, `/api/analyze`) + Edge `RuleEngine` — see [API_SPEC.md](docs/API_SPEC.md) |
+| **Hardware Protocol** | Dual-mode `IObdRepository`: **ESP32 BLE Custom JSON** over GATT Service `0000FFE0` (`FFE1`/`FFE2`/`FFE3`) & `MockObdDataSource` simulator |
+| **Design System** | Light Figma Theme (`Plus Jakarta Sans` / `Cairo`) + Dual-Skin HUD (`CockpitClusterView` light skin & `CockpitHudPage` dark night skin) |
+
+### Local Run & Verification
+```bash
+flutter pub get
+flutter gen-l10n
+flutter analyze
+flutter test
+```
+
+> **Note:** Runtime configuration is injected via `--dart-define` (or `.env`) for `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `AI_ENGINE_BASE_URL`, and `USE_MOCK_DATA` — see [DEPLOYMENT.md](docs/DEPLOYMENT.md) and [AGENTS.md](AGENTS.md).
+
 <br/>
 
 <sub>Crafted with ❤️ by <a href="https://github.com/dev-momensalman">@dev-momensalman</a></sub>

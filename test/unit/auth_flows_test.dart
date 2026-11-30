@@ -12,7 +12,6 @@ import 'package:obd_vision/features/auth/domain/entities/user_entity.dart';
 import 'package:obd_vision/features/auth/domain/repositories/i_auth_repository.dart';
 import 'package:obd_vision/features/auth/domain/usecases/request_password_reset_usecase.dart';
 import 'package:obd_vision/features/auth/domain/usecases/sign_in_with_email_usecase.dart';
-import 'package:obd_vision/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
 import 'package:obd_vision/features/auth/domain/usecases/sign_up_with_email_usecase.dart';
 import 'package:obd_vision/features/auth/domain/usecases/update_password_usecase.dart';
 import 'package:obd_vision/features/auth/presentation/bloc/auth_cubit.dart';
@@ -23,16 +22,12 @@ class MockAuthRepository extends Mock implements IAuthRepository {}
 class MockSignInWithEmailUseCase extends Mock
     implements SignInWithEmailUseCase {}
 
-class MockSignInWithGoogleUseCase extends Mock
-    implements SignInWithGoogleUseCase {}
-
 void main() {
   late MockAuthRepository mockRepo;
   late SignUpWithEmailUseCase signUpUseCase;
   late RequestPasswordResetUseCase resetUseCase;
   late UpdatePasswordUseCase updatePasswordUseCase;
   late MockSignInWithEmailUseCase mockSignInEmail;
-  late MockSignInWithGoogleUseCase mockSignInGoogle;
 
   const sampleUserWithToken = UserEntity(
     id: 'usr-1',
@@ -55,7 +50,6 @@ void main() {
     resetUseCase = RequestPasswordResetUseCase(mockRepo);
     updatePasswordUseCase = UpdatePasswordUseCase(mockRepo);
     mockSignInEmail = MockSignInWithEmailUseCase();
-    mockSignInGoogle = MockSignInWithGoogleUseCase();
   });
 
   group('Auth UseCases validation & delegation', () {
@@ -100,7 +94,6 @@ void main() {
   group('AuthCubit extended flows', () {
     AuthCubit buildCubit({bool arabic = false}) => AuthCubit(
           signInWithEmailUseCase: mockSignInEmail,
-          signInWithGoogleUseCase: mockSignInGoogle,
           signUpWithEmailUseCase: signUpUseCase,
           requestPasswordResetUseCase: resetUseCase,
           updatePasswordUseCase: updatePasswordUseCase,
@@ -212,7 +205,7 @@ void main() {
     blocTest<AuthCubit, AuthState>(
       'signInWithGoogle emits AuthOAuthPending when browser handoff returns pending code',
       build: () {
-        when(() => mockSignInGoogle()).thenAnswer(
+        when(() => mockRepo.signInWithGoogle()).thenAnswer(
           (_) async => const Err(
             AuthFailure(
               'Complete sign-in in your browser',

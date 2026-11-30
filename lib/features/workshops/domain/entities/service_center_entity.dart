@@ -1,4 +1,6 @@
-class ServiceCenterEntity {
+import 'package:equatable/equatable.dart';
+
+class ServiceCenterEntity extends Equatable {
   final String id;
   final String name;
   final String distance;
@@ -26,4 +28,20 @@ class ServiceCenterEntity {
     this.latitude,
     this.longitude,
   });
+
+  @override
+  List<Object?> get props => [
+        id,
+        name,
+        distance,
+        rating,
+        reviewsCount,
+        workingHours,
+        isOpen,
+        tags,
+        address,
+        phoneNumber,
+        latitude,
+        longitude,
+      ];
 }

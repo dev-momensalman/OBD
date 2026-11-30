@@ -2,14 +2,13 @@ import '../models/service_center_model.dart';
 
 abstract class IWorkshopsRemoteDataSource {
   Future<List<ServiceCenterModel>> getServiceCenters({String? query});
-  Future<ServiceCenterModel> getServiceCenterById(String id);
 }
 
 class MockWorkshopsRemoteDataSource implements IWorkshopsRemoteDataSource {
   @override
   Future<List<ServiceCenterModel>> getServiceCenters({String? query}) async {
     // Simulate real network latency (400ms)
-    await Future.delayed(const Duration(milliseconds: 400));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
 
     final rawApiJson = [
       {
@@ -81,14 +80,5 @@ class MockWorkshopsRemoteDataSource implements IWorkshopsRemoteDataSource {
     }
 
     return models;
-  }
-
-  @override
-  Future<ServiceCenterModel> getServiceCenterById(String id) async {
-    final list = await getServiceCenters();
-    return list.firstWhere(
-      (m) => m.id == id,
-      orElse: () => list.first,
-    );
   }
 }

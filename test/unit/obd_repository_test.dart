@@ -53,5 +53,20 @@ void main() {
       expect(samples.last.vehicleSpeedKmH, greaterThan(0.0));
       expect(samples.last.engineRpm, greaterThan(780.0));
     });
+
+    test('MockObdDataSource switches simulated DTCs and baselines by scenario', () async {
+      mockDataSource.setScenario('overheating');
+      final dtcsResult = await repository.scanActiveFaultCodes();
+      expect(dtcsResult.isSuccess, isTrue);
+      expect(dtcsResult.dataOrNull!.single.code, 'P0217');
+
+      final evidenceResult = await repository.getMeasuredEvidence(const ['P0217']);
+      expect(evidenceResult.isSuccess, isTrue);
+      expect(evidenceResult.dataOrNull!.coolantTempC, greaterThanOrEqualTo(115.0));
+
+      mockDataSource.setScenario('normal');
+      final cleanResult = await repository.scanActiveFaultCodes();
+      expect(cleanResult.dataOrNull, isEmpty);
+    });
   });
 }

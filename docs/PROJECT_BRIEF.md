@@ -4,7 +4,7 @@
 > **Prepared For:** Computer Engineering Capstone / Graduation Project  
 > **Supervised by:** Dr. Mahmoud Elrakaiby & Eng. Youssef Elsheheimy  
 > **Lead Researcher & Engineer:** Alaa-Allah Ahmed Sallam  
-> **Target Framework:** Flutter • Firebase • Clean Architecture  
+> **Target Framework:** Flutter • Supabase • Vercel AI • Feature-First Clean Architecture  
 > **Version:** 1.0.0 (Production Blueprint)
 
 ---
@@ -39,7 +39,7 @@ This project delivers an **end-to-end intelligent automotive platform** connecti
 - **Hardware Integration:** BLE communication with ESP32 / ELM327 adapters, plus built-in software telemetry simulator.
 - **AI Diagnostic Engine:** 4-tier pipeline combining Deterministic Rules, ML Anomaly Scoring, RAG Manual Search, and LLM Explanations.
 - **Mobile Experience (Flutter):** Dashboard Cockpit, Vehicle Health Score, Interactive DTC Inspection, Service Center Discovery with Cost Range, and Live Work Order Tracker.
-- **Cloud Backend (Firebase):** User auth, vehicle garage, diagnostic history, service center catalog, and real-time appointment booking.
+- **Cloud Backend (Supabase):** Supabase Auth, vehicle garage, diagnostic history, service center catalog, appointment booking, and Storage `'reports'` bucket.
 
 ### Explicitly Out of Scope (Safety & Legal Boundaries)
 - No proprietary OEM protocols (e.g., proprietary Mercedes DAS, BMW ISTA adaptations).

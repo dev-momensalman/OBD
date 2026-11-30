@@ -127,8 +127,8 @@
   "findServiceCenter": "البحث عن مركز صيانة",
   "doneButton": "تم",
   "possibleEngineMisfire": "احتمال تقطيع في احتراق المحرك",
-  "fallbackExplanation": "قد لا يقوم المحرك بحرق الوقود بانتظام داخل إحدى الأسطوانات، مما يسبب اهتزازاً وزيادة في استهلاك البنزين.",
-  "fallbackNextStep": "افحص شمعات الاحتراق (البوجيهات) والموبينة",
+  "fallbackExplanation": "لا يوجد تقرير فحص محمل حالياً. ابدأ الفحص لقراءة أكواد أعطال كمبيوتر السيارة والبيانات الحية.",
+  "fallbackNextStep": "اضغط على بدء الفحص من الشاشة الرئيسية أو شاشة ما قبل الفحص لإنشاء تقرير جديد.",
   "checkSoonBadge": "يُنصح بالفحص قريباً",
   "todayDefaultTime": "اليوم، 09:40",
   "commonCausesHint": "هذه هي الأسباب الأكثر شيوعاً لهذا الكود",
@@ -397,5 +397,33 @@
   "cockpitDtcBadge": "الأعطال",
   "cockpitSimBadge": "محاكي",
   "cockpitLiveBadge": "مباشر",
-  "cockpitOfflineBadge": "غير متصل"
+  "cockpitOfflineBadge": "غير متصل",
+  "offlineRuleEngineBadge": "بدون إنترنت · أكواد ECU والقواعد فقط",
+  "offlineAiTitle": "التحليل الذكي غير متاح بدون إنترنت",
+  "offlineAiBody": "اتصل بالإنترنت لتشغيل تحليل الأسباب الجذرية بالذكاء الاصطناعي. الأكواد وتنبيهات الأمان المعروضة ناتجة عن قراءات كمبيوتر السيارة ومحرك القواعد المحلي فقط.",
+  "retryAiButton": "إعادة محاولة التحليل الذكي",
+  "noScanYetTitle": "لا يوجد تقرير فحص بعد",
+  "allSystemsNormal": "كافة الأنظمة سليمة",
+  "noFaultCausesFound": "لم يتم رصد أسباب أعطال محتملة لهذا الفحص السليم.",
+  "aiEngineSectionTitle": "محرك الذكاء الاصطناعي وسيناريو المحاكاة",
+  "aiEngineOnlineStatus": "محرك الذكاء الاصطناعي متصل",
+  "aiEngineOfflineStatus": "محرك الذكاء الاصطناعي غير متاح",
+  "simulationScenarioLabel": "سيناريو المحاكاة",
+  "selectScenarioTitle": "اختر سيناريو الفحص",
+  "scenarioAppliedMsg": "تم التبديل إلى سيناريو: {scenario}",
+  "@scenarioAppliedMsg": {
+    "placeholders": {
+      "scenario": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionModeLabel": "وضع الاتصال",
+  "modeSimulatorLabel": "وضع المحاكي",
+  "modePhysicalBleLabel": "بلوتوث ESP32 (FFE0)",
+  "scanEsp32Adapters": "بحث واقتران مع جهاز ESP32",
+  "scanningBleTitle": "جاري البحث عن أجهزة البلوتوث...",
+  "noBleAdaptersFound": "لم يتم العثور على قطعة ESP32 OBD-II قريبة. تأكد من تشغيل البلوتوث وإشعال السيارة.",
+  "connectedEsp32Msg": "تم الاتصال بجهاز ESP32 OBD-II بنجاح",
+  "switchedToSimulatorMsg": "تم التبديل إلى وضع المحاكي"
 }

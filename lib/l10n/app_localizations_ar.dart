@@ -400,10 +400,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get fallbackExplanation =>
-      'قد لا يقوم المحرك بحرق الوقود بانتظام داخل إحدى الأسطوانات، مما يسبب اهتزازاً وزيادة في استهلاك البنزين.';
+      'لا يوجد تقرير فحص محمل حالياً. ابدأ الفحص لقراءة أكواد أعطال كمبيوتر السيارة والبيانات الحية.';
 
   @override
-  String get fallbackNextStep => 'افحص شمعات الاحتراق (البوجيهات) والموبينة';
+  String get fallbackNextStep =>
+      'اضغط على بدء الفحص من الشاشة الرئيسية أو شاشة ما قبل الفحص لإنشاء تقرير جديد.';
 
   @override
   String get checkSoonBadge => 'يُنصح بالفحص قريباً';
@@ -1143,4 +1144,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cockpitOfflineBadge => 'غير متصل';
+
+  @override
+  String get offlineRuleEngineBadge => 'بدون إنترنت · أكواد ECU والقواعد فقط';
+
+  @override
+  String get offlineAiTitle => 'التحليل الذكي غير متاح بدون إنترنت';
+
+  @override
+  String get offlineAiBody =>
+      'اتصل بالإنترنت لتشغيل تحليل الأسباب الجذرية بالذكاء الاصطناعي. الأكواد وتنبيهات الأمان المعروضة ناتجة عن قراءات كمبيوتر السيارة ومحرك القواعد المحلي فقط.';
+
+  @override
+  String get retryAiButton => 'إعادة محاولة التحليل الذكي';
+
+  @override
+  String get noScanYetTitle => 'لا يوجد تقرير فحص بعد';
+
+  @override
+  String get allSystemsNormal => 'كافة الأنظمة سليمة';
+
+  @override
+  String get noFaultCausesFound =>
+      'لم يتم رصد أسباب أعطال محتملة لهذا الفحص السليم.';
+
+  @override
+  String get aiEngineSectionTitle => 'محرك الذكاء الاصطناعي وسيناريو المحاكاة';
+
+  @override
+  String get aiEngineOnlineStatus => 'محرك الذكاء الاصطناعي متصل';
+
+  @override
+  String get aiEngineOfflineStatus => 'محرك الذكاء الاصطناعي غير متاح';
+
+  @override
+  String get simulationScenarioLabel => 'سيناريو المحاكاة';
+
+  @override
+  String get selectScenarioTitle => 'اختر سيناريو الفحص';
+
+  @override
+  String scenarioAppliedMsg(String scenario) {
+    return 'تم التبديل إلى سيناريو: $scenario';
+  }
+
+  @override
+  String get connectionModeLabel => 'وضع الاتصال';
+
+  @override
+  String get modeSimulatorLabel => 'وضع المحاكي';
+
+  @override
+  String get modePhysicalBleLabel => 'بلوتوث ESP32 (FFE0)';
+
+  @override
+  String get scanEsp32Adapters => 'بحث واقتران مع جهاز ESP32';
+
+  @override
+  String get scanningBleTitle => 'جاري البحث عن أجهزة البلوتوث...';
+
+  @override
+  String get noBleAdaptersFound =>
+      'لم يتم العثور على قطعة ESP32 OBD-II قريبة. تأكد من تشغيل البلوتوث وإشعال السيارة.';
+
+  @override
+  String get connectedEsp32Msg => 'تم الاتصال بجهاز ESP32 OBD-II بنجاح';
+
+  @override
+  String get switchedToSimulatorMsg => 'تم التبديل إلى وضع المحاكي';
 }

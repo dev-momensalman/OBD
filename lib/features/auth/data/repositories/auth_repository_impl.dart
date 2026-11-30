@@ -134,23 +134,19 @@ class AuthRepositoryImpl implements IAuthRepository {
 
   @override
   Future<Result<UserEntity, Failure>> signInWithGoogle() async {
-    try {
+    return _executeAuth(() async {
       final model = await _remoteDataSource.signInWithGoogle();
       final entity = model.toEntity();
       await _persistUser(entity);
-      return Success(entity);
-    } catch (e) {
-      return Err(_mapFailure(e));
-    }
+      return entity;
+    });
   }
 
-  @override
-  Future<Result<UserEntity, Failure>> signInWithFacebook() async {
+  Future<Result<T, Failure>> _executeAuth<T>(
+    Future<T> Function() action,
+  ) async {
     try {
-      final model = await _remoteDataSource.signInWithFacebook();
-      final entity = model.toEntity();
-      await _persistUser(entity);
-      return Success(entity);
+      return Success(await action());
     } catch (e) {
       return Err(_mapFailure(e));
     }

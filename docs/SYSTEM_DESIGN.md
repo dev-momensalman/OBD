@@ -32,25 +32,25 @@ graph TD
         APP_STATE <--> LOCAL_CACHE
     end
 
-    subgraph CloudDomain["Cloud & Backend Domain (Firebase & AI)"]
-        AUTH["Firebase Authentication"]
-        FIRESTORE["Cloud Firestore (NoSQL Document Store)"]
-        STORAGE["Firebase Cloud Storage (Report PDFs & Scans)"]
-        AI_MICROSERVICE["Hybrid AI Diagnostic Microservice (FastAPI / Cloud Functions)"]
+    subgraph CloudDomain["Cloud & Backend Domain (Supabase & Vercel AI)"]
+        AUTH["Supabase Authentication"]
+        POSTGRES["Supabase PostgreSQL (PostgREST + RLS)"]
+        STORAGE["Supabase Storage ('reports' bucket)"]
+        AI_MICROSERVICE["Hybrid AI Diagnostic Engine (Vercel: obd-ai-engine.vercel.app)"]
         VECTOR_DB["Automotive Vector Knowledge Store (RAG)"]
-        LLM["Foundation LLM (Gemini 1.5 Pro / Flash)"]
+        LLM["LLM / Scenario Engine (Health, Scenarios, Analyze)"]
 
         APP_STATE <--> AUTH
-        APP_STATE <--> FIRESTORE
+        APP_STATE <--> POSTGRES
         APP_STATE <--> STORAGE
         APP_STATE <--> AI_MICROSERVICE
         AI_MICROSERVICE <--> VECTOR_DB
         AI_MICROSERVICE <--> LLM
     end
 
-    subgraph WorkshopDomain["Service Center Portal (Web)"]
-        PORTAL["Workshop Management Portal (React / Next.js)"]
-        FIRESTORE <--> PORTAL
+    subgraph WorkshopDomain["Service Center Integration (PostgREST / Portal)"]
+        PORTAL["Workshop Management View / Portal"]
+        POSTGRES <--> PORTAL
     end
 ```
 
@@ -59,26 +59,24 @@ graph TD
 ## 2. Component Specifications
 
 ### 2.1 Hardware Interface Layer (Dongle & Protocol)
-- **Microcontroller:** ESP32-WROOM-32 with integrated CAN transceiver (SN65HVD230) or ELM327 v1.5/v2.1 microcontroller.
+- **Microcontroller:** ESP32-WROOM-32 with integrated CAN transceiver (SN65HVD230) forwarding standardized OBD-II data as newline-delimited JSON payloads.
 - **Physical Bus:** CAN 2.0B at 500 kbps (ISO 15765-4 11-bit & 29-bit IDs) and K-Line (ISO 9141-2 / ISO 14230-4).
-- **Wireless Link:** Bluetooth Low Energy (BLE) GATT service or Classic Bluetooth SPP (Serial Port Profile).
+- **Wireless Link:** Bluetooth Low Energy (BLE) GATT Service `0000FFE0` (`FFE1` TX Notify, `FFE2` RX Write, `FFE3` CMD Write+Notify).
 
 ### 2.2 Mobile Client Tier (Flutter)
 - **Framework:** Flutter 3.35+ with Dart 3.9+.
-- **Architectural Style:** Clean Architecture with Feature-First structure.
-- **State Management:** BLoC / Cubit for unidirectional, predictable data flows.
-- **Offline Capability:** Diagnostic reports and vehicles cached locally; queued for Firestore synchronization when online.
+- **Architectural Style:** Feature-First Clean Architecture (`lib/core` + `lib/features/*`).
+- **State Management:** `Cubit` (`flutter_bloc`) for unidirectional, predictable data flows using `Result<S, F>`.
+- **Offline Capability:** Scanned DTCs and deterministic `RuleEngine` findings operate fully offline with explicit AI-offline notices (no fabricated causes); vehicles and preferences persist via `SharedPreferences` and sync with Supabase when online.
 
-### 2.3 Cloud Persistence & Real-time Synchronization (Firebase)
-- **Authentication:** Multi-provider (Email/Password, Phone OTP, Google Sign-In).
-- **Cloud Firestore:** Distributed real-time database managing vehicles, scan events, diagnostic reports, service centers, and live work order status updates.
-- **Cloud Functions:** Automated trigger on new diagnostic reports to execute push notifications and calculate workshop cost estimates.
+### 2.3 Cloud Persistence & Authentication (Supabase Direct)
+- **Authentication:** Supabase Auth (`supabase_flutter`) with Email/Password, OTP recovery, and `updateUser` profile metadata sync (`full_name`, `phone`).
+- **Supabase PostgreSQL (PostgREST):** Row-Level-Secured tables (`Vehicles`, `DiagnosticReports`, `ServiceCenters`, `ServiceBookings`, `SupportMessages`, `ContactRequests`).
+- **Supabase Storage:** `'reports'` bucket for diagnostic PDF exports.
 
-### 2.4 Hybrid AI Diagnostic Microservice
-- **Tier 1: Deterministic Rule Engine:** Instant hard checks on sensor thresholds (Coolant > 115°C, Voltage < 11.5V, Fuel Trim > ±25%).
-- **Tier 2: ML Anomaly Detector:** Random Forest / Isolation Forest trained on time-series telemetry to detect subtle multi-parameter drift.
-- **Tier 3: RAG Retrieval:** ChromaDB / Pinecone vector database populated with OEM repair procedures, technical service bulletins (TSBs), and standard SAE J2012 DTC definitions.
-- **Tier 4: LLM Structured Generator:** Gemini 1.5 Flash generates plain-language user summaries, technician diagnostic steps, and confidence scores based strictly on retrieved facts.
+### 2.4 Hybrid AI Diagnostic Microservice (Vercel)
+- **Tier 1: Deterministic Rule Engine:** On-device hard checks on sensor thresholds (`RuleEngine`: Coolant >= 115°C critical / >= 105°C warning, Voltage < 11.8V under running RPM, |LTFT| > 20%).
+- **Tier 2–4: Cloud Engine (`obd-ai-engine.vercel.app`):** Exposes `GET /api/health`, `GET /api/scenarios` (16 scenarios), and `POST /api/analyze` combining ML scoring, RAG grounding, and localized AR/EN LLM synthesis.
 
 ---
 
@@ -86,7 +84,7 @@ graph TD
 
 | Link | Protocol | Target Latency | Throughput |
 |---|---|---|---|
-| **Dongle ➔ Mobile** | BLE GATT Characteristic (Notify/Write) | < 100 ms | 10 - 20 PID queries/sec |
-| **Mobile ➔ Firestore** | HTTPS / gRPC WebSocket | < 300 ms | Event-driven |
-| **Mobile ➔ AI Service** | REST / HTTPS (JSON Payload) | < 2.5 seconds | Per diagnostic session |
-| **Portal ➔ Firestore** | Firestore Realtime Listener | < 200 ms | Push updates |
+| **Dongle ➔ Mobile** | BLE GATT (`0000FFE0` / `FFE1`, `FFE3` JSON) | < 100 ms | 10 - 20 updates/sec |
+| **Mobile ➔ Supabase** | HTTPS / PostgREST (`euekmlrxktgywjdzclvl.supabase.co`) | < 300 ms | Event-driven |
+| **Mobile ➔ AI Service** | REST / HTTPS (`obd-ai-engine.vercel.app/api/*`) | < 2.5 seconds | Per diagnostic session |
+| **Portal ➔ Supabase** | PostgREST / Realtime Sync | < 300 ms | Push updates |

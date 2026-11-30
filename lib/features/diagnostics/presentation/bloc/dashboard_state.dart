@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
-import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
-import 'package:obd_vision/features/diagnostics/domain/entities/diagnostic_report.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/connection_status.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/diagnostic_report.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
 
 enum ScanStatus { idle, scanning, completed, error }
 
@@ -35,6 +35,7 @@ class DashboardState extends Equatable {
     ScanStatus? scanStatus,
     DiagnosticReport? latestReport,
     String? errorMessage,
+    bool clearError = false,
     double? maxSpeedKmH,
     Duration? sessionDuration,
   }) {
@@ -44,7 +45,7 @@ class DashboardState extends Equatable {
       isSimulatedMode: isSimulatedMode ?? this.isSimulatedMode,
       scanStatus: scanStatus ?? this.scanStatus,
       latestReport: latestReport ?? this.latestReport,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       maxSpeedKmH: maxSpeedKmH ?? this.maxSpeedKmH,
       sessionDuration: sessionDuration ?? this.sessionDuration,
     );

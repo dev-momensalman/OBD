@@ -20,6 +20,7 @@ class DiagnosticReport extends Equatable {
   final String? modelLimitations;
   final List<String> nextSteps;
   final String diagnosisSource;
+  final bool isAiAvailable;
   final String safetyDisclaimer;
 
   const DiagnosticReport({
@@ -39,6 +40,7 @@ class DiagnosticReport extends Equatable {
     this.modelLimitations,
     this.nextSteps = const [],
     this.diagnosisSource = 'RuleEngine',
+    this.isAiAvailable = false,
     this.safetyDisclaimer =
         'Diagnostic findings are generated based on available OBD-II telemetry and AI inference models. '
         'They constitute probabilistic guidance and must be validated by a certified automotive technician before part replacement.',
@@ -62,6 +64,7 @@ class DiagnosticReport extends Equatable {
         modelLimitations,
         nextSteps,
         diagnosisSource,
+        isAiAvailable,
         safetyDisclaimer,
       ];
 }

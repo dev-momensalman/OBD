@@ -27,12 +27,3 @@ class VehicleLoaded extends VehicleState {
   @override
   List<Object?> get props => [vehicles, currentVehicle];
 }
-
-class VehicleError extends VehicleState {
-  final String message;
-
-  const VehicleError(this.message);
-
-  @override
-  List<Object?> get props => [message];
-}

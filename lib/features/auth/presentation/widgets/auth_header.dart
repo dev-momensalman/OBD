@@ -29,7 +29,7 @@ class AuthHeader extends StatelessWidget {
           Positioned(
             top: -120 + topPadding * 0.4,
             child: SvgPicture.asset(
-              'assets/icons/signin_icon_3.svg',
+              AppAssets.authHeaderAuraSvg,
               width: 543,
               height: 454,
               fit: BoxFit.contain,

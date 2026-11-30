@@ -1,133 +1,90 @@
-# 🏛️ ARCHITECTURE.md — Clean Architecture Blueprint for Flutter
+# 🏛️ ARCHITECTURE.md — Flutter Feature-First Clean Architecture Blueprint
 
-> **Methodology:** Uncle Bob's Clean Architecture + Feature-First Modular Organization  
-> **State Management:** `flutter_bloc` (Cubit / Bloc)  
-> **Dependency Injection:** `get_it` Service Locator
-
----
-
-## 1. Layer Responsibilities & Strict Boundaries
-
-```mermaid
-graph TD
-    subgraph PresentationLayer["Presentation Layer (Flutter UI)"]
-        UI_PAGE["Pages & Screens (Stateless / Stateful Widgets)"]
-        BLOC["BLoC / Cubit (State Containers)"]
-        WIDGETS["Atomic Widgets (Gauges, Badges, Cards)"]
-        UI_PAGE --> BLOC
-        UI_PAGE --> WIDGETS
-        BLOC --> UI_PAGE
-    end
-
-    subgraph DomainLayer["Domain Layer (Core Business Logic)"]
-        USECASES["Use Cases (e.g. RunScanUseCase, StreamTelemetryUseCase)"]
-        ENTITIES["Entities (Pure Dart Business Models)"]
-        REPO_INTERFACES["Repository Interfaces (Abstract Contracts)"]
-        USECASES --> ENTITIES
-        USECASES --> REPO_INTERFACES
-    end
-
-    subgraph DataLayer["Data Layer (Data Persistence & External APIs)"]
-        REPO_IMPL["Repository Implementations"]
-        DATA_MODELS["Data Models (fromJson / toEntity)"]
-        DATA_SOURCES["Data Sources (BLE, Firestore, Mock, Rest)"]
-        REPO_IMPL --> REPO_INTERFACES
-        REPO_IMPL --> DATA_MODELS
-        REPO_IMPL --> DATA_SOURCES
-    end
-
-    subgraph CoreLayer["Core Layer (Shared Utilities & System)"]
-        THEME["App Theme & Tokens"]
-        NETWORK["Network & Bluetooth Drivers"]
-        ERRORS["Exceptions & Failures"]
-        CONSTANTS["Constants & OBD PIDs"]
-    end
-
-    BLOC --> USECASES
-    DATA_SOURCES --> NETWORK
-```
-
-### Inviolable Architectural Rules
-1. **Zero Flutter in Domain:** The `domain` layer must not import `package:flutter/...` or any platform packages. It is 100% pure Dart.
-2. **Repository Contract Inversion:** Domain defines the abstract interface; Data implements it.
-3. **Immutability:** All entity classes and BLoC states are immutable (`Equatable` or `freezed`).
-4. **Error Handling via Either:** Use cases return `Either<Failure, Result>` (from `dartz` or `fpdart`) to ensure exhaustive compile-time error handling.
+> **Framework:** Flutter (Dart 3.9+) • **State Management:** `flutter_bloc` (`Cubit`) • **DI:** `get_it`  
+> **Pattern:** Feature-First Clean Architecture (`domain` / `data` / `presentation`) + Strict `Result<S, F>`
 
 ---
 
-## 2. Directory Structure Blueprint
+## 1. Layer Separation & Dependency Rules
 
 ```
+Presentation Layer (Pages / Widgets / Cubits)
+        │ depends on
+        ▼
+Domain Layer (Entities / Repositories / Services / UseCases) — Pure Dart, Zero Flutter/Supabase/BLE imports
+        ▲ implements
+        │
+Data Layer (Supabase / Vercel AI / ESP32 BLE FFE0 / Mock DataSources & Models)
+```
+
+---
+
+## 2. Actual Directory Structure (`lib/`)
+
+```text
 lib/
+├── main.dart
+├── injection_container.dart                  # get_it Service Locator & runtime mode toggles
+├── l10n/                                     # Arabic (app_ar.arb) & English (app_en.arb) localizations
 ├── core/
+│   ├── config/
+│   │   └── app_env.dart                      # SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENGINE_BASE_URL, USE_MOCK_DATA
 │   ├── constants/
-│   │   ├── app_colors.dart
-│   │   ├── app_strings.dart
-│   │   ├── obd_pids.dart
-│   │   └── firebase_paths.dart
+│   │   ├── app_assets.dart                   # Cluster skins, branding assets, QR artwork
+│   │   ├── app_colors.dart                   # Light Figma palette + brand blues + semantic status tokens
+│   │   ├── app_router.dart                   # Named route generator & arguments handling
+│   │   ├── app_routes.dart                   # Declarative route constants (/home, /cockpit-hud, /live-data, ...)
+│   │   └── obd_constants.dart                # ESP32 GATT UUIDs (0000FFE0 / FFE1 / FFE2 / FFE3) & PID tables
 │   ├── errors/
-│   │   ├── exceptions.dart
-│   │   └── failures.dart
+│   │   ├── exceptions.dart                   # Transport, protocol, and server exceptions
+│   │   └── failures.dart                     # Equatable Failure hierarchy (BluetoothFailure, ServerFailure, ...)
 │   ├── network/
-│   │   ├── ble_client.dart
-│   │   └── api_client.dart
+│   │   └── ai_engine_client.dart             # Dio REST client for Vercel AI Engine (/api/health, /api/scenarios, /api/analyze)
+│   ├── services/
+│   │   └── app_preferences.dart              # SharedPreferences persistence wrapper
 │   ├── theme/
-│   │   ├── app_theme.dart
-│   │   └── app_typography.dart
-│   └── utils/
-│       ├── bitmask_parser.dart
-│       └── pid_decoder.dart
-├── data/
-│   ├── datasources/
-│   │   ├── ble_obd_datasource.dart
-│   │   ├── mock_obd_datasource.dart
-│   │   ├── firebase_auth_datasource.dart
-│   │   └── firestore_vehicle_datasource.dart
-│   ├── models/
-│   │   ├── telemetry_model.dart
-│   │   ├── dtc_model.dart
-│   │   ├── diagnostic_report_model.dart
-│   │   └── service_center_model.dart
-│   └── repositories/
-│       ├── obd_repository_impl.dart
-│       ├── diagnostic_repository_impl.dart
-│       └── workshop_repository_impl.dart
-├── domain/
-│   ├── entities/
-│   │   ├── telemetry_snapshot.dart
-│   │   ├── dtc_fault.dart
-│   │   ├── diagnostic_report.dart
-│   │   ├── vehicle_profile.dart
-│   │   └── work_order.dart
-│   ├── repositories/
-│   │   ├── i_obd_repository.dart
-│   │   ├── i_diagnostic_repository.dart
-│   │   └── i_workshop_repository.dart
-│   └── usecases/
-│       ├── connect_obd_usecase.dart
-│       ├── stream_telemetry_usecase.dart
-│       ├── run_diagnostic_scan_usecase.dart
-│       ├── get_service_centers_usecase.dart
-│       └── create_booking_usecase.dart
-├── presentation/
-│   ├── bloc/
-│   │   ├── connection/
-│   │   ├── dashboard/
-│   │   ├── diagnostics/
-│   │   └── booking/
-│   ├── pages/
-│   │   ├── home_dashboard_page.dart
-│   │   ├── diagnostic_scan_page.dart
-│   │   ├── diagnostic_report_page.dart
-│   │   ├── service_center_page.dart
-│   │   ├── booking_page.dart
-│   │   ├── repair_tracker_page.dart
-│   │   └── garage_history_page.dart
+│   │   └── app_theme.dart                    # Light Material 3 theme using GoogleFonts.interTextTheme
+│   ├── utils/
+│   │   ├── app_actions.dart                  # UI toast/snackbar/navigation helpers
+│   │   ├── bloc_lookup.dart                  # Safe Cubit resolution helper
+│   │   ├── l10n_extensions.dart              # BuildContext.l10n localization getter
+│   │   ├── pid_decoder.dart                  # SAE J1979 Mode 01 & Mode 03 decoders + ESP32 JSON helpers
+│   │   └── result.dart                       # Dart 3 sealed Result<S, F> (Success / FailureResult)
 │   └── widgets/
-│       ├── radial_gauge_widget.dart
-│       ├── dtc_card_widget.dart
-│       ├── glass_card_container.dart
-│       ├── severity_banner_widget.dart
-│       └── health_score_indicator.dart
-└── injection_container.dart
+│       └── curved_page_header.dart           # Shared dark-blue curved header component
+└── features/
+    ├── auth/                                 # SupabaseAuthRemoteDataSource, AuthRepositoryImpl, AuthCubit, SignIn/Up/OTP pages
+    ├── diagnostics/
+    │   ├── domain/
+    │   │   ├── entities/                     # AiAnalyzeResponse, ConnectionStatus, DiagnosticReport, DtcFault, MeasuredEvidence, RankedCause, TelemetrySnapshot
+    │   │   ├── repositories/                 # IObdRepository, IAiDiagnosticGateway
+    │   │   ├── services/                     # RuleEngine (deterministic safety thresholds)
+    │   │   └── usecases/                     # RunDiagnosticScanUseCase
+    │   ├── data/
+    │   │   ├── datasources/                  # AiDiagnosticDataSource, MockObdDataSource (+ BleObdDataSource FFE0)
+    │   │   ├── models/                       # DtcFaultModel, MeasuredEvidenceModel, TelemetrySnapshotModel
+    │   │   └── repositories/                 # ObdRepositoryImpl
+    │   └── presentation/
+    │       ├── bloc/                         # DashboardCubit, DashboardState
+    │       ├── pages/                        # DiagnosisPage, LiveDataPage, CockpitHudPage, ReportSummaryPage, ReportCausesPage
+    │       └── widgets/                      # DiagnosisStepPrecheck, DiagnosisStepScanning, DiagnosisStepCompleted, ...
+    ├── history/                              # ActivityHistoryPage, HistoryCubit, ActivityLogEntity
+    ├── home/                                 # HomePage, CockpitClusterView, SystemHealthCard, LiveTelemetrySection, ActiveWorkshopCard, CurvedBottomNavBar
+    ├── onboarding/                           # OnboardingPage + card/expand painter widgets
+    ├── profile/                              # ProfilePage, EditProfilePage, MyDevicePage, NotificationsPage, HelpSupportPage, PrivacyDataPage, LanguageUnitsPage
+    ├── settings/                             # SettingsCubit, SettingsState (Arabic/English locale, units)
+    ├── splash/                               # SplashPage + animated bloom wave/panels widgets
+    ├── vehicle/                              # MyVehiclePage, AddVehiclePage, EditVehiclePage, VehicleCubit
+    └── workshops/                            # ServiceCentersPage, CenterDetailsPage, BookAppointmentPage, BookingConfirmPage, WorkshopsCubit
 ```
+
+---
+
+## 3. Core Engineering Contracts
+
+### Error Handling (`Result<S, F>`)
+All repository and use-case operations return `Future<Result<S, Failure>>` using Dart 3 sealed classes (`Success<S, F>` and `FailureResult<S, F>`) defined in `lib/core/utils/result.dart` instead of `dartz` or uncaught exceptions.
+
+### Hybrid AI + Offline Epistemic Boundary
+1. **Online Path:** `RunDiagnosticScanUseCase` collects scanned `DtcFault` codes + `MeasuredEvidence` telemetry (`coolantTempC`, `batteryVoltageV`, `rpm`, `ltftPercent`, `stftPercent`, etc.), evaluates `RuleEngine` deterministic alerts, and calls `IAiDiagnosticGateway.analyze(...)` (`POST /api/analyze`).
+2. **Offline / Unreachable AI Path:** When `IAiDiagnosticGateway` fails or network is unavailable, `RunDiagnosticScanUseCase` MUST NOT invent root causes (e.g., hardcoded ignition coil guesses) or mark the report as AI-inferred. It returns scanned DTCs + deterministic `RuleEngine` alerts + explicit offline retry status (`isAiAvailable = false`), and the UI hides `AiInferenceBadge` while prompting the user to retry when online.
