@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:obd_vision/core/constants/app_routes.dart';
@@ -8,8 +7,8 @@ import '../bloc/dashboard_cubit.dart';
 import '../bloc/dashboard_state.dart';
 
 /// Authentic Live Data Telemetry Screen matching Figma Node 269:774
-/// Subscribes to [DashboardCubit] live stream when provided, respects unit settings
-/// from [SettingsCubit], and preserves local Pause/Resume controls.
+/// Subscribes to [DashboardCubit] live stream, displays `--` when a sensor PID is
+/// unavailable or unsupported instead of fabricating defaults, and supports Pause/Resume.
 class LiveDataPage extends StatefulWidget {
   const LiveDataPage({super.key});
 
@@ -19,63 +18,38 @@ class LiveDataPage extends StatefulWidget {
 
 class _LiveDataPageState extends State<LiveDataPage> {
   bool _isPaused = false;
-  Timer? _telemetryTimer;
 
-  int _rpm = 780;
-  double _voltage = 13.8;
-  final int _fuelTrim = 18;
-  int _engineLoad = 24;
-  int _coolantTemp = 96;
-  final int _throttle = 14;
-  final int _mapPressure = 34;
-
-  // Frozen values captured at pause time so build() remains pure without mutations.
   int? _frozenRpm;
   double? _frozenVoltage;
+  int? _frozenFuelTrim;
   int? _frozenEngineLoad;
   int? _frozenCoolantTemp;
   int? _frozenSpeed;
-
-  @override
-  void initState() {
-    super.initState();
-    _telemetryTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
-      if (!_isPaused &&
-          mounted &&
-          context.readOrNull<DashboardCubit>() == null) {
-        setState(() {
-          final ms = DateTime.now().millisecond;
-          _rpm = 775 + (ms % 25);
-          _voltage = 13.7 + ((ms % 3) * 0.1);
-          _engineLoad = 23 + (ms % 3);
-          _coolantTemp = 95 + (ms % 3);
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _telemetryTimer?.cancel();
-    super.dispose();
-  }
+  int? _frozenThrottle;
+  int? _frozenMapPressure;
 
   void _togglePause(DashboardState? dashboardState) {
     setState(() {
       _isPaused = !_isPaused;
       if (_isPaused) {
         final t = dashboardState?.telemetry;
-        _frozenRpm = t?.engineRpm.toInt() ?? _rpm;
-        _frozenVoltage = t?.batteryVoltage ?? _voltage;
-        _frozenEngineLoad = t?.engineLoadPercent.toInt() ?? _engineLoad;
-        _frozenCoolantTemp = t?.coolantTempC.toInt() ?? _coolantTemp;
-        _frozenSpeed = t?.vehicleSpeedKmH.toInt() ?? 0;
+        _frozenRpm = t?.engineRpm?.toInt();
+        _frozenVoltage = t?.batteryVoltage;
+        _frozenFuelTrim = t?.shortTermFuelTrimPercent?.round();
+        _frozenEngineLoad = t?.engineLoadPercent?.toInt();
+        _frozenCoolantTemp = t?.coolantTempC?.toInt();
+        _frozenSpeed = t?.vehicleSpeedKmH?.toInt();
+        _frozenThrottle = t?.throttlePositionPercent?.round();
+        _frozenMapPressure = t?.mapKpa?.round();
       } else {
         _frozenRpm = null;
         _frozenVoltage = null;
+        _frozenFuelTrim = null;
         _frozenEngineLoad = null;
         _frozenCoolantTemp = null;
         _frozenSpeed = null;
+        _frozenThrottle = null;
+        _frozenMapPressure = null;
       }
     });
   }
@@ -87,27 +61,29 @@ class _LiveDataPageState extends State<LiveDataPage> {
     final dashboardState = context.watchOrNull<DashboardCubit>()?.state;
     final live = dashboardState?.telemetry;
 
-    final rpm = _isPaused
-        ? (_frozenRpm ?? _rpm)
-        : (live?.engineRpm.toInt() ?? _rpm);
-    final voltage = _isPaused
-        ? (_frozenVoltage ?? _voltage)
-        : (live?.batteryVoltage ?? _voltage);
-    final engineLoad = _isPaused
-        ? (_frozenEngineLoad ?? _engineLoad)
-        : (live?.engineLoadPercent.toInt() ?? _engineLoad);
-    final coolantTemp = _isPaused
-        ? (_frozenCoolantTemp ?? _coolantTemp)
-        : (live?.coolantTempC.toInt() ?? _coolantTemp);
-    final speed = _isPaused
-        ? (_frozenSpeed ?? 0)
-        : (live?.vehicleSpeedKmH.toInt() ?? 0);
+    final rpm = _isPaused ? _frozenRpm : live?.engineRpm?.toInt();
+    final voltage = _isPaused ? _frozenVoltage : live?.batteryVoltage;
+    final fuelTrim =
+        _isPaused ? _frozenFuelTrim : live?.shortTermFuelTrimPercent?.round();
+    final engineLoad =
+        _isPaused ? _frozenEngineLoad : live?.engineLoadPercent?.toInt();
+    final coolantTemp =
+        _isPaused ? _frozenCoolantTemp : live?.coolantTempC?.toInt();
+    final speed =
+        _isPaused ? _frozenSpeed : live?.vehicleSpeedKmH?.toInt();
+    final throttle =
+        _isPaused ? _frozenThrottle : live?.throttlePositionPercent?.round();
+    final mapPressure =
+        _isPaused ? _frozenMapPressure : live?.mapKpa?.round();
 
-    final displayCoolant = settings.usesFahrenheit
-        ? ((coolantTemp * 9.0 / 5.0) + 32.0).toInt()
-        : coolantTemp;
-    final displaySpeed =
-        settings.usesMiles ? (speed * 0.621371).toInt() : speed;
+    final displayCoolant = coolantTemp == null
+        ? null
+        : (settings.usesFahrenheit
+            ? ((coolantTemp * 9.0 / 5.0) + 32.0).toInt()
+            : coolantTemp);
+    final displaySpeed = speed == null
+        ? null
+        : (settings.usesMiles ? (speed * 0.621371).toInt() : speed);
     final speedUnit = settings.usesMiles ? 'mph' : 'Km / h';
 
     return Scaffold(
@@ -148,81 +124,152 @@ class _LiveDataPageState extends State<LiveDataPage> {
                   children: [
                     _buildGaugeCard(
                       title: l10n.liveSensorEngineSpeed,
-                      status: l10n.statusNormal,
-                      statusColor: const Color(0xFF1FC16B),
+                      status: rpm == null ? '--' : l10n.statusNormal,
+                      statusColor: rpm == null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF1FC16B),
                       unit: l10n.unitRpm,
-                      value: '$rpm',
-                      progress: (rpm / 3000).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFF1FC16B),
+                      value: rpm?.toString() ?? '--',
+                      progress:
+                          rpm == null ? 0.0 : (rpm / 3000).clamp(0.0, 1.0),
+                      gaugeColor: rpm == null
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorBattery,
-                      status: l10n.statusNormal,
-                      statusColor: const Color(0xFF1FC16B),
+                      status: voltage == null
+                          ? '--'
+                          : (voltage < 11.8
+                              ? l10n.statusHigh
+                              : l10n.statusNormal),
+                      statusColor: voltage == null
+                          ? const Color(0xFF94A3B8)
+                          : (voltage < 11.8
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                       unit: l10n.unitVolt,
-                      value: voltage.toStringAsFixed(1),
-                      progress: (voltage / 16.0).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFF1FC16B),
+                      value: voltage != null ? voltage.toStringAsFixed(1) : '--',
+                      progress:
+                          voltage == null ? 0.0 : (voltage / 16.0).clamp(0.0, 1.0),
+                      gaugeColor: voltage == null
+                          ? const Color(0xFFCBD5E1)
+                          : (voltage < 11.8
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorShortFuelTrim,
-                      status: l10n.statusHigh,
-                      statusColor: const Color(0xFFD00416),
+                      status: fuelTrim == null
+                          ? '--'
+                          : (fuelTrim.abs() > 15
+                              ? l10n.statusHigh
+                              : l10n.statusNormal),
+                      statusColor: fuelTrim == null
+                          ? const Color(0xFF94A3B8)
+                          : (fuelTrim.abs() > 15
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                       unit: '%',
-                      value: '+$_fuelTrim',
-                      progress: (_fuelTrim / 30).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFFD00416),
+                      value: fuelTrim == null
+                          ? '--'
+                          : (fuelTrim >= 0 ? '+$fuelTrim' : '$fuelTrim'),
+                      progress: fuelTrim == null
+                          ? 0.0
+                          : (fuelTrim.abs() / 30).clamp(0.0, 1.0),
+                      gaugeColor: fuelTrim == null
+                          ? const Color(0xFFCBD5E1)
+                          : (fuelTrim.abs() > 15
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorEngineLoad,
-                      status: l10n.statusMedium,
-                      statusColor: const Color(0xFFDFB400),
+                      status: engineLoad == null
+                          ? '--'
+                          : (engineLoad > 75
+                              ? l10n.statusHigh
+                              : l10n.statusMedium),
+                      statusColor: engineLoad == null
+                          ? const Color(0xFF94A3B8)
+                          : (engineLoad > 75
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFFDFB400)),
                       unit: '%',
-                      value: '$engineLoad',
-                      progress: (engineLoad / 100).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFFDFB400),
+                      value: engineLoad?.toString() ?? '--',
+                      progress: engineLoad == null
+                          ? 0.0
+                          : (engineLoad / 100).clamp(0.0, 1.0),
+                      gaugeColor: engineLoad == null
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFFDFB400),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorCoolantTemp,
-                      status: coolantTemp >= 105
-                          ? l10n.statusHigh
-                          : l10n.statusNormal,
-                      statusColor: coolantTemp >= 105
-                          ? const Color(0xFFD00416)
-                          : const Color(0xFF1FC16B),
+                      status: coolantTemp == null
+                          ? '--'
+                          : (coolantTemp >= 105
+                              ? l10n.statusHigh
+                              : l10n.statusNormal),
+                      statusColor: coolantTemp == null
+                          ? const Color(0xFF94A3B8)
+                          : (coolantTemp >= 105
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                       unit: settings.tempUnit,
-                      value: '$displayCoolant',
-                      progress: (coolantTemp / 120).clamp(0.0, 1.0),
-                      gaugeColor: coolantTemp >= 105
-                          ? const Color(0xFFD00416)
-                          : const Color(0xFF1FC16B),
+                      value: displayCoolant?.toString() ?? '--',
+                      progress: coolantTemp == null
+                          ? 0.0
+                          : (coolantTemp / 120).clamp(0.0, 1.0),
+                      gaugeColor: coolantTemp == null
+                          ? const Color(0xFFCBD5E1)
+                          : (coolantTemp >= 105
+                              ? const Color(0xFFD00416)
+                              : const Color(0xFF1FC16B)),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorVehicleSpeed,
-                      status: l10n.statusNormal,
-                      statusColor: const Color(0xFF1FC16B),
+                      status: speed == null ? '--' : l10n.statusNormal,
+                      statusColor: speed == null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF1FC16B),
                       unit: speedUnit,
-                      value: '$displaySpeed',
-                      progress: (speed / 200).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFF1FC16B),
+                      value: displaySpeed?.toString() ?? '--',
+                      progress:
+                          speed == null ? 0.0 : (speed / 200).clamp(0.0, 1.0),
+                      gaugeColor: speed == null
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorThrottlePos,
-                      status: l10n.statusNormal,
-                      statusColor: const Color(0xFF1FC16B),
+                      status: throttle == null ? '--' : l10n.statusNormal,
+                      statusColor: throttle == null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF1FC16B),
                       unit: '%',
-                      value: '$_throttle',
-                      progress: (_throttle / 100).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFF1FC16B),
+                      value: throttle?.toString() ?? '--',
+                      progress: throttle == null
+                          ? 0.0
+                          : (throttle / 100).clamp(0.0, 1.0),
+                      gaugeColor: throttle == null
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF1FC16B),
                     ),
                     _buildGaugeCard(
                       title: l10n.liveSensorMapPressure,
-                      status: l10n.statusNormal,
-                      statusColor: const Color(0xFF1FC16B),
+                      status: mapPressure == null ? '--' : l10n.statusNormal,
+                      statusColor: mapPressure == null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF1FC16B),
                       unit: 'kPa',
-                      value: '$_mapPressure',
-                      progress: (_mapPressure / 100).clamp(0.0, 1.0),
-                      gaugeColor: const Color(0xFF1FC16B),
+                      value: mapPressure?.toString() ?? '--',
+                      progress: mapPressure == null
+                          ? 0.0
+                          : (mapPressure / 100).clamp(0.0, 1.0),
+                      gaugeColor: mapPressure == null
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF1FC16B),
                     ),
                   ],
                 ),

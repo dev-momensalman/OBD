@@ -105,7 +105,7 @@ void main() {
       expect(parsed.summary, isEmpty);
       expect(parsed.rankedCauses, isEmpty);
       expect(parsed.nextSteps, isEmpty);
-      expect(parsed.confidenceScore, closeTo(0.85, 0.001));
+      expect(parsed.confidenceScore, isNull);
       expect(parsed.provider, 'hybrid-ai');
     });
 
@@ -229,7 +229,7 @@ void main() {
 
       expect(capturedData, isNotNull);
       final samples = capturedData!['samples'] as List<dynamic>;
-      expect(samples.length, greaterThanOrEqualTo(6));
+      expect(samples.length, 1);
       final first = samples.first as Map<String, dynamic>;
       expect(first['ect'], 112.0);
       expect(first['load'], 26.0);
@@ -237,6 +237,27 @@ void main() {
       expect(first['voltage'], 11.9);
       expect(first.containsKey('coolant_c'), isFalse);
       expect(first.containsKey('engine_load'), isFalse);
+      expect(capturedData!.containsKey('displacement_liters'), isFalse);
+    });
+
+    test('buildAnalyzePayload omits unknown vehicle and forwards genuine rolling samples', () {
+      final evidence = MeasuredEvidence(
+        detectedDtcs: const ['P0301'],
+        coolantTempC: 92,
+        batteryVoltage: 14.0,
+        engineRpm: 800,
+        measuredAt: DateTime(2026, 12, 3, 12, 0),
+      );
+
+      final unknownVehiclePayload = AiDiagnosticRemoteDataSource.buildAnalyzePayload(
+        vehicle: null,
+        dtcs: const [],
+        evidence: evidence,
+        lang: 'en',
+      );
+      expect(unknownVehiclePayload.containsKey('vehicle'), isFalse);
+      expect(unknownVehiclePayload.containsKey('displacement_liters'), isFalse);
+      expect((unknownVehiclePayload['samples'] as List).length, 1);
     });
 
     test('checkHealth parses /api/health status and provider', () async {

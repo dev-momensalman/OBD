@@ -1,0 +1,5 @@
+# Copy to android/key.properties (never commit android/key.properties or *.jks)
+storeFile=release-keystore.jks
+storePassword=CHANGE_ME
+keyAlias=obd_vision_release
+keyPassword=CHANGE_ME

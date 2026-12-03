@@ -59,7 +59,7 @@ flutter analyze
 flutter test
 ```
 
-> **Note:** Runtime configuration is injected via `--dart-define` (or `.env`) for `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `AI_ENGINE_BASE_URL`, and `USE_MOCK_DATA` — see [DEPLOYMENT.md](docs/DEPLOYMENT.md) and [AGENTS.md](AGENTS.md).
+> **Note:** Runtime configuration is injected via `--dart-define` for `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `AI_ENGINE_BASE_URL`, `USE_REAL_AUTH`, and `USE_REAL_AI` — see [DEPLOYMENT.md](docs/DEPLOYMENT.md) and [AGENTS.md](AGENTS.md). Dual-mode BLE/Simulator switching is managed at runtime via `IObdRepository` and `MyDevicePage`.
 
 <br/>
 

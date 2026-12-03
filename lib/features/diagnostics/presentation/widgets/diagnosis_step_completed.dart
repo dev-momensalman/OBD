@@ -19,22 +19,78 @@ class DiagnosisStepCompleted extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final healthScore = report?.vehicleHealthScore ?? 86;
-    final dtcs = report?.dtcs ?? const <DtcFault>[];
-    final hasFaults = dtcs.isNotEmpty;
+    final activeReport = report;
+    final healthScore = activeReport?.vehicleHealthScore;
+    final dtcs = activeReport?.dtcs ?? const <DtcFault>[];
+    final severity = activeReport?.overallSeverity ?? DtcSeverity.unknown;
+    final insufficientEvidence =
+        activeReport != null && !activeReport.hasSufficientEvidence;
+    final hasIssues = dtcs.isNotEmpty ||
+        severity == DtcSeverity.critical ||
+        severity == DtcSeverity.warning;
+
+    final Color bannerBg;
+    final Color bannerBorder;
+    final Color badgeBg;
+    final IconData badgeIcon;
+    final Color scoreBorder;
+    final Color scoreTextColor;
+    final String bannerTitle;
+    final String bannerSubtitle;
+
+    if (activeReport != null && !activeReport.hasSufficientEvidence) {
+      bannerBg = const Color(0xFFF8FAFC);
+      bannerBorder = const Color(0xFFCBD5E1);
+      badgeBg = const Color(0xFF64748B);
+      badgeIcon = Icons.help_outline_rounded;
+      scoreBorder = const Color(0xFFCBD5E1);
+      scoreTextColor = const Color(0xFF475569);
+      bannerTitle = context.isArabic
+          ? 'بيانات الحساسات غير كافية'
+          : 'Insufficient Telemetry Data';
+      bannerSubtitle = activeReport.plainLanguageExplanation;
+    } else if (severity == DtcSeverity.critical) {
+      bannerBg = const Color(0xFFFEF2F2);
+      bannerBorder = const Color(0xFFFECACA);
+      badgeBg = const Color(0xFFDC2626);
+      badgeIcon = Icons.error_outline_rounded;
+      scoreBorder = const Color(0xFFFCA5A5);
+      scoreTextColor = const Color(0xFFB91C1C);
+      bannerTitle = context.l10n.issuesDetected;
+      bannerSubtitle = activeReport?.safetyWarning ??
+          context.l10n.faultCodesRecorded(dtcs.length);
+    } else if (hasIssues) {
+      bannerBg = const Color(0xFFFFFBEB);
+      bannerBorder = const Color(0xFFFDE68A);
+      badgeBg = const Color(0xFFF59E0B);
+      badgeIcon = Icons.warning_amber_rounded;
+      scoreBorder = const Color(0xFFFCD34D);
+      scoreTextColor = const Color(0xFFB45309);
+      bannerTitle = context.l10n.issuesDetected;
+      bannerSubtitle = dtcs.isNotEmpty
+          ? context.l10n.faultCodesRecorded(dtcs.length)
+          : (activeReport?.safetyWarning ?? context.l10n.issuesDetected);
+    } else {
+      bannerBg = const Color(0xFFECFDF5);
+      bannerBorder = const Color(0xFFA7F3D0);
+      badgeBg = const Color(0xFF10B981);
+      badgeIcon = Icons.check_rounded;
+      scoreBorder = const Color(0xFF6EE7B7);
+      scoreTextColor = const Color(0xFF047857);
+      bannerTitle = context.l10n.vehicleSystemsHealthy;
+      bannerSubtitle = context.l10n.allSensorsNominal;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Success / Warning Header Banner
+        // 1. Success / Warning / Unknown Header Banner
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: hasFaults ? const Color(0xFFFFFBEB) : const Color(0xFFECFDF5),
+            color: bannerBg,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: hasFaults ? const Color(0xFFFDE68A) : const Color(0xFFA7F3D0),
-            ),
+            border: Border.all(color: bannerBorder),
           ),
           child: Row(
             children: [
@@ -43,10 +99,10 @@ class DiagnosisStepCompleted extends StatelessWidget {
                 height: 52,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: hasFaults ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
+                  color: badgeBg,
                 ),
                 child: Icon(
-                  hasFaults ? Icons.warning_amber_rounded : Icons.check_rounded,
+                  badgeIcon,
                   color: Colors.white,
                   size: 30,
                 ),
@@ -57,9 +113,7 @@ class DiagnosisStepCompleted extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hasFaults
-                          ? context.l10n.issuesDetected
-                          : context.l10n.vehicleSystemsHealthy,
+                      bannerTitle,
                       style: GoogleFonts.inter(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -68,9 +122,9 @@ class DiagnosisStepCompleted extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      hasFaults
-                          ? context.l10n.faultCodesRecorded(dtcs.length)
-                          : context.l10n.allSensorsNominal,
+                      bannerSubtitle,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
                         fontSize: 12,
                         color: const Color(0xFF475569),
@@ -84,16 +138,14 @@ class DiagnosisStepCompleted extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: hasFaults ? const Color(0xFFFCD34D) : const Color(0xFF6EE7B7),
-                  ),
+                  border: Border.all(color: scoreBorder),
                 ),
                 child: Text(
-                  '$healthScore / 100',
+                  healthScore != null ? '$healthScore / 100' : '-- / 100',
                   style: GoogleFonts.inter(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: hasFaults ? const Color(0xFFB45309) : const Color(0xFF047857),
+                    color: scoreTextColor,
                   ),
                 ),
               ),
@@ -102,8 +154,8 @@ class DiagnosisStepCompleted extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
-        // 2. Detected DTCs Card List
-        if (hasFaults) ...[
+        // 2. Detected DTCs Card List or Honest Status Card
+        if (dtcs.isNotEmpty) ...[
           Text(
             context.l10n.dtcCodesSectionTitle,
             style: GoogleFonts.inter(
@@ -124,11 +176,25 @@ class DiagnosisStepCompleted extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.verified_rounded, color: Color(0xFF10B981), size: 24),
+                Icon(
+                  insufficientEvidence
+                      ? Icons.sensors_off_rounded
+                      : (severity == DtcSeverity.critical
+                          ? Icons.warning_amber_rounded
+                          : Icons.verified_rounded),
+                  color: insufficientEvidence
+                      ? const Color(0xFF64748B)
+                      : (severity == DtcSeverity.critical
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFF10B981)),
+                  size: 24,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    context.l10n.noActiveDtcsMessage,
+                    activeReport != null && !activeReport.hasSufficientEvidence
+                        ? activeReport.diagnosisSource
+                        : context.l10n.noActiveDtcsMessage,
                     style: GoogleFonts.inter(
                       fontSize: 13,
                       color: const Color(0xFF334155),

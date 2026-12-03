@@ -10,10 +10,10 @@ import 'package:obd_vision/l10n/app_localizations.dart';
 /// transparent dashboard skin (`AppAssets.cockpitClusterSkin`) with smooth
 /// `CustomPainter` segmented neon arcs, live OBD readings, and a 4-metric footer.
 class CockpitClusterView extends StatelessWidget {
-  final double speedKmH;
-  final int engineRpm;
-  final double coolantTempC;
-  final double alternatorVoltage;
+  final double? speedKmH;
+  final int? engineRpm;
+  final double? coolantTempC;
+  final double? alternatorVoltage;
   final double maxSpeedKmH;
   final Duration sessionDuration;
   final String tempUnit;
@@ -27,10 +27,10 @@ class CockpitClusterView extends StatelessWidget {
 
   const CockpitClusterView({
     super.key,
-    required this.speedKmH,
-    required this.engineRpm,
-    required this.coolantTempC,
-    required this.alternatorVoltage,
+    this.speedKmH,
+    this.engineRpm,
+    this.coolantTempC,
+    this.alternatorVoltage,
     this.maxSpeedKmH = 0.0,
     this.sessionDuration = Duration.zero,
     this.tempUnit = '°C',
@@ -53,29 +53,50 @@ class CockpitClusterView extends StatelessWidget {
     final usesFahrenheit = tempUnit == '°F';
     final usesMiles = distanceUnit == 'mi';
 
-    final displaySpeed =
-        (usesMiles ? speedKmH * 0.621371 : speedKmH).round();
+    final speedVal = speedKmH;
+    final rpmVal = engineRpm;
+    final coolantVal = coolantTempC;
+    final voltageVal = alternatorVoltage;
+
+    final displaySpeedText = speedVal == null
+        ? '--'
+        : '${(usesMiles ? speedVal * 0.621371 : speedVal).round()}';
+    final displayRpmText = rpmVal == null ? '--' : '$rpmVal';
     final displayMaxSpeed =
         (usesMiles ? maxSpeedKmH * 0.621371 : maxSpeedKmH).round();
-    final displayCoolant = usesFahrenheit
-        ? ((coolantTempC * 9.0 / 5.0) + 32.0).round()
-        : coolantTempC.round();
+    final displayCoolantText = coolantVal == null
+        ? '--'
+        : '${usesFahrenheit ? ((coolantVal * 9.0 / 5.0) + 32.0).round() : coolantVal.round()}';
+    final displayVoltageText =
+        voltageVal == null ? '--' : voltageVal.toStringAsFixed(1);
     final speedUnit = usesMiles ? 'mph' : 'km/h';
 
     final maxGaugeSpeed = usesMiles ? 140.0 : 220.0;
-    final shownSpeed = usesMiles ? speedKmH * 0.621371 : speedKmH;
+    final shownSpeed =
+        speedVal == null ? 0.0 : (usesMiles ? speedVal * 0.621371 : speedVal);
     final speedProgress = (shownSpeed / maxGaugeSpeed).clamp(0.0, 1.0);
-    final rpmProgress = (engineRpm / _maxRpmScale).clamp(0.0, 1.0);
+    final rpmProgress =
+        rpmVal == null ? 0.0 : (rpmVal / _maxRpmScale).clamp(0.0, 1.0);
 
     final isLightSurface = !isFullscreen;
-    final coolantColor = coolantTempC >= 105.0
-        ? (isLightSurface ? const Color(0xFFE11D48) : const Color(0xFFFB7185))
-        : coolantTempC >= 98.0
-            ? (isLightSurface ? const Color(0xFFD97706) : const Color(0xFFFBBF24))
+    final mutedColor =
+        isLightSurface ? const Color(0xFF64748B) : const Color(0xFF94A3B8);
+    final coolantColor = coolantVal == null
+        ? mutedColor
+        : coolantVal >= 105.0
+            ? (isLightSurface ? const Color(0xFFE11D48) : const Color(0xFFFB7185))
+            : coolantVal >= 98.0
+                ? (isLightSurface
+                    ? const Color(0xFFD97706)
+                    : const Color(0xFFFBBF24))
+                : (isLightSurface
+                    ? const Color(0xFF16A34A)
+                    : const Color(0xFF34D399));
+    final batteryColor = voltageVal == null
+        ? mutedColor
+        : voltageVal < 11.8
+            ? (isLightSurface ? const Color(0xFFE11D48) : const Color(0xFFFB7185))
             : (isLightSurface ? const Color(0xFF16A34A) : const Color(0xFF34D399));
-    final batteryColor = alternatorVoltage < 11.8
-        ? (isLightSurface ? const Color(0xFFE11D48) : const Color(0xFFFB7185))
-        : (isLightSurface ? const Color(0xFF16A34A) : const Color(0xFF34D399));
 
     return Container(
       decoration: BoxDecoration(
@@ -114,14 +135,16 @@ class CockpitClusterView extends StatelessWidget {
         children: [
           _buildTopHudBar(context, l10n),
           _buildClusterCanvas(
-            displaySpeed: displaySpeed,
+            displaySpeedText: displaySpeedText,
+            displayRpmText: displayRpmText,
             speedUnit: speedUnit,
             speedProgress: speedProgress,
             rpmProgress: rpmProgress,
           ),
           _buildBottomTelemetryStrip(
             l10n: l10n,
-            displayCoolant: displayCoolant,
+            displayCoolantText: displayCoolantText,
+            displayVoltageText: displayVoltageText,
             coolantColor: coolantColor,
             batteryColor: batteryColor,
             displayMaxSpeed: displayMaxSpeed,
@@ -307,7 +330,8 @@ class CockpitClusterView extends StatelessWidget {
   }
 
   Widget _buildClusterCanvas({
-    required int displaySpeed,
+    required String displaySpeedText,
+    required String displayRpmText,
     required String speedUnit,
     required double speedProgress,
     required double rpmProgress,
@@ -329,12 +353,17 @@ class CockpitClusterView extends StatelessWidget {
     final dialBoxFracW = isLightSurface ? (186.0 / 1354.0) : (124.0 / 940.0);
     final dialBoxFracH = isLightSurface ? (174.0 / 527.0) : (114.0 / 344.0);
 
+    final speedVal = speedKmH ?? 0.0;
+    final rpmVal = engineRpm;
     final speedTagColor = isLightSurface
         ? const Color(0xFF003FB8)
         : const Color(0xFF22D3EE);
     final rpmTagColor = isLightSurface
-        ? (speedKmH < 5 ? const Color(0xFF003FB8) : const Color(0xFF059669))
+        ? (speedVal < 5 ? const Color(0xFF003FB8) : const Color(0xFF059669))
         : const Color(0xFF60A5FA);
+    final gearTag = rpmVal == null
+        ? '-'
+        : (rpmVal < 1000 && speedVal < 5 ? 'N' : 'D');
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -392,7 +421,7 @@ class CockpitClusterView extends StatelessWidget {
                       height: dialBoxH,
                     ),
                     child: _DialCenterReadout(
-                      valueText: '$displaySpeed',
+                      valueText: displaySpeedText,
                       unitText: speedUnit,
                       accentColor: speedTagColor,
                       isLightSurface: isLightSurface,
@@ -405,8 +434,8 @@ class CockpitClusterView extends StatelessWidget {
                       height: dialBoxH,
                     ),
                     child: _DialCenterReadout(
-                      topTag: engineRpm < 1000 && speedKmH < 5 ? 'N' : 'D',
-                      valueText: '$engineRpm',
+                      topTag: gearTag,
+                      valueText: displayRpmText,
                       unitText: 'RPM',
                       accentColor: rpmTagColor,
                       isLightSurface: isLightSurface,
@@ -423,7 +452,8 @@ class CockpitClusterView extends StatelessWidget {
 
   Widget _buildBottomTelemetryStrip({
     required AppLocalizations l10n,
-    required int displayCoolant,
+    required String displayCoolantText,
+    required String displayVoltageText,
     required Color coolantColor,
     required Color batteryColor,
     required int displayMaxSpeed,
@@ -454,7 +484,7 @@ class CockpitClusterView extends StatelessWidget {
           Expanded(
             child: _FooterMetricCell(
               label: l10n.cockpitCoolantShort,
-              value: '$displayCoolant',
+              value: displayCoolantText,
               unit: tempUnit,
               accentColor: coolantColor,
               isLightSurface: isLightSurface,
@@ -464,7 +494,7 @@ class CockpitClusterView extends StatelessWidget {
           Expanded(
             child: _FooterMetricCell(
               label: l10n.cockpitBatteryShort,
-              value: alternatorVoltage.toStringAsFixed(1),
+              value: displayVoltageText,
               unit: 'V',
               accentColor: batteryColor,
               isLightSurface: isLightSurface,

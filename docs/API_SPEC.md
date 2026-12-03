@@ -49,16 +49,16 @@ Unlike legacy raw AT-over-FFF0 firmwares, the ESP32 OBD-II adapter exposes a Nor
 **Base URL:** `https://obd-ai-engine.vercel.app` (configured via `AppEnv.aiEngineBaseUrl`)  
 **Client:** `lib/core/network/ai_engine_client.dart` (`Dio` JSON client with optional `Authorization: Bearer <supabase_jwt>`)
 
-### Available Endpoints (Verified Live OpenAPI)
+### Available Endpoints (Contract Specification — Hardware/Staging Verification Tracked Separately)
 
-| Method | Path | Purpose | App Consumer |
-|---|---|---|---|
-| `GET` | `/api/health` | Engine liveness & active `llm_provider` (`{"ok":true,"llm_provider":...}`) | `AiEngineClient` / `AiDiagnosticDataSource` |
-| `GET` | `/api/scenarios` | 16 built-in test & diagnostic fault scenarios (AR/EN titles, DTCs, sample values) | `AiDiagnosticDataSource` / `MockObdDataSource` / Simulation UI |
-| `POST` | `/api/analyze` | 4-Tier Hybrid AI synthesis (`RuleEngine` + ML Anomaly + RAG + LLM explanation) | `AiDiagnosticDataSource` |
-| `POST` | `/api/diagnose` | Full hardware/session diagnostic summary endpoint | Optional server diagnostics |
-| `POST` | `/api/connect` / `/api/disconnect` / `/api/status` | Server-side session & virtual dongle status endpoints | Diagnostic backend tooling |
-| `GET` | `/api/live` / `/api/dtcs` / `/api/clear_dtcs` | Server-side simulator endpoints | Backend/Postman harness |
+| Method | Path | Purpose | App Consumer | Verification State |
+|---|---|---|---|---|
+| `GET` | `/api/health` | Engine liveness & active `llm_provider` (`{"ok":true,"llm_provider":...}`) | `AiEngineClient` / `AiDiagnosticDataSource` | Implemented & Mock-Tested |
+| `GET` | `/api/scenarios` | 16 built-in test & diagnostic fault scenarios (AR/EN titles, DTCs, sample values) | `AiDiagnosticDataSource` / `MockObdDataSource` / Simulation UI | Implemented & Mock-Tested |
+| `POST` | `/api/analyze` | 4-Tier Hybrid AI synthesis (`RuleEngine` + ML Anomaly + RAG + LLM explanation) | `AiDiagnosticDataSource` | Implemented & Mock-Tested |
+| `POST` | `/api/diagnose` | Full hardware/session diagnostic summary endpoint | Optional server diagnostics | Planned / Backend Contract |
+| `POST` | `/api/connect` / `/api/disconnect` / `/api/status` | Server-side session & virtual dongle status endpoints | Diagnostic backend tooling | Planned / Backend Contract |
+| `GET` | `/api/live` / `/api/dtcs` / `/api/clear_dtcs` | Server-side simulator endpoints | Backend/Postman harness | Planned / Backend Contract |
 
 ### `POST /api/analyze` Payload & Response
 

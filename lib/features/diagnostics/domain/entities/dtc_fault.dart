@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum DtcSeverity { healthy, info, warning, critical }
+enum DtcSeverity { healthy, info, warning, critical, unknown }
 
 class DtcFault extends Equatable {
   final String code;

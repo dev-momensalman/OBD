@@ -4,6 +4,7 @@ import '../models/telemetry_snapshot_model.dart';
 import '../models/dtc_fault_model.dart';
 import '../models/measured_evidence_model.dart';
 import '../../domain/entities/connection_status.dart';
+import '../../domain/entities/telemetry_snapshot.dart';
 import 'simulation_scenario_catalog.dart';
 
 class MockObdDataSource {
@@ -69,7 +70,10 @@ class MockObdDataSource {
       coolantTempC: _coolant,
       batteryVoltage: _voltage,
       engineLoadPercent: _load,
+      shortTermFuelTrimPercent: preset.stftPercent,
+      longTermFuelTrimPercent: preset.ltftPercent,
       timestamp: DateTime.now(),
+      source: TelemetrySource.simulator,
     );
     _latestSnapshot = snapshot;
     if (_telemetryController.hasListener) {
@@ -123,7 +127,10 @@ class MockObdDataSource {
         coolantTempC: _coolant,
         batteryVoltage: _voltage,
         engineLoadPercent: _load.clamp(10.0, 100.0),
+        shortTermFuelTrimPercent: preset.stftPercent,
+        longTermFuelTrimPercent: preset.ltftPercent,
         timestamp: DateTime.now(),
+        source: TelemetrySource.simulator,
       );
       _latestSnapshot = snapshot;
       _telemetryController.add(snapshot);
@@ -175,9 +182,13 @@ class MockObdDataSource {
     _timer = null;
   }
 
-  void dispose() {
+  Future<void> dispose() async {
     stopSimulation();
-    _telemetryController.close();
-    _connectionController.close();
+    if (!_telemetryController.isClosed) {
+      await _telemetryController.close();
+    }
+    if (!_connectionController.isClosed) {
+      await _connectionController.close();
+    }
   }
 }

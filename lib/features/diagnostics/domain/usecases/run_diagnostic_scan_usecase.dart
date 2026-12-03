@@ -13,20 +13,22 @@ import '../repositories/i_obd_repository.dart';
 import '../services/rule_engine.dart';
 
 /// Orchestrates vehicle fault scan, deterministic [RuleEngine] checks,
-/// optional remote AI enrichment, and safety metadata assembly.
+/// evidence completeness gating, optional remote AI enrichment, and safety metadata.
 class RunDiagnosticScanUseCase {
+  static const Duration maxLiveTelemetryStaleness = Duration(seconds: 10);
+
   final IObdRepository _repository;
   final RuleEngine _ruleEngine;
   final IAiDiagnosticGateway? _aiGateway;
   final bool Function() _isArabic;
-  final Map<String, dynamic> Function() _vehicleContextProvider;
+  final Map<String, dynamic>? Function() _vehicleContextProvider;
 
   const RunDiagnosticScanUseCase({
     required IObdRepository repository,
     RuleEngine ruleEngine = const RuleEngine(),
     IAiDiagnosticGateway? aiGateway,
     bool Function()? isArabic,
-    Map<String, dynamic> Function()? vehicleContextProvider,
+    Map<String, dynamic>? Function()? vehicleContextProvider,
   })  : _repository = repository,
         _ruleEngine = ruleEngine,
         _aiGateway = aiGateway,
@@ -36,14 +38,11 @@ class RunDiagnosticScanUseCase {
 
   static bool _defaultIsArabic() => false;
 
-  static Map<String, dynamic> _defaultVehicleContext() => const {
-        'make': 'Toyota',
-        'model': 'Corolla',
-        'year': 2018,
-      };
+  static Map<String, dynamic>? _defaultVehicleContext() => null;
 
   Future<Result<DiagnosticReport, Failure>> call({
     TelemetrySnapshot? liveSnapshot,
+    List<TelemetrySnapshot> recentSamples = const [],
   }) async {
     final faultsResult = await _repository.scanActiveFaultCodes();
     if (faultsResult case Err(error: final err)) {
@@ -68,22 +67,35 @@ class RunDiagnosticScanUseCase {
         ruleViolations.any((v) => v.severity == DtcSeverity.critical);
     final hasWarningRule =
         ruleViolations.any((v) => v.severity == DtcSeverity.warning);
+    final hasCriticalDtc =
+        dtcs.any((d) => d.severity == DtcSeverity.critical);
+    final hasSufficientEvidence = RuleEngine.hasSufficientEvidence(evidence);
+    final isInsufficientWithoutFaults =
+        dtcs.isEmpty && ruleViolations.isEmpty && !hasSufficientEvidence;
 
-    var overallSeverity = hasCriticalRule
+    var overallSeverity = (hasCriticalRule || hasCriticalDtc)
         ? DtcSeverity.critical
         : (hasWarningRule || dtcs.isNotEmpty)
             ? DtcSeverity.warning
-            : DtcSeverity.healthy;
+            : (isInsufficientWithoutFaults
+                ? DtcSeverity.unknown
+                : DtcSeverity.healthy);
 
-    final healthScore = hasCriticalRule
-        ? 45
-        : (dtcs.isNotEmpty || hasWarningRule ? 76 : 98);
-
-    final aiResult = await _tryAnalyzeRemotely(
-      dtcs: dtcs,
+    final healthScore = _ruleEngine.computeEvidenceBasedHealthScore(
       evidence: evidence,
-      arabic: arabic,
+      dtcs: dtcs,
+      violations: ruleViolations,
     );
+
+    final freshSamples = _filterFreshSamples(recentSamples, evidence.measuredAt);
+    final aiResult = isInsufficientWithoutFaults
+        ? null
+        : await _tryAnalyzeRemotely(
+            dtcs: dtcs,
+            evidence: evidence,
+            recentSamples: freshSamples,
+            arabic: arabic,
+          );
     if (aiResult?.severityOverride == DtcSeverity.critical) {
       overallSeverity = DtcSeverity.critical;
     }
@@ -93,31 +105,37 @@ class RunDiagnosticScanUseCase {
         ? aiResult.rankedCauses
         : const <RankedCause>[];
 
-    final explanation = (aiResult != null && aiResult.summary.isNotEmpty)
-        ? aiResult.summary
-        : _offlineExplanation(
-            dtcs: dtcs,
-            violations: ruleViolations,
-            arabic: arabic,
-          );
+    final explanation = isInsufficientWithoutFaults
+        ? _insufficientEvidenceExplanation(arabic: arabic)
+        : ((aiResult != null && aiResult.summary.isNotEmpty)
+            ? aiResult.summary
+            : _offlineExplanation(
+                dtcs: dtcs,
+                violations: ruleViolations,
+                arabic: arabic,
+              ));
 
-    final nextSteps = (aiResult != null && aiResult.nextSteps.isNotEmpty)
-        ? aiResult.nextSteps
-        : _offlineNextSteps(
-            dtcs: dtcs,
-            violations: ruleViolations,
-            arabic: arabic,
-          );
+    final nextSteps = isInsufficientWithoutFaults
+        ? _insufficientEvidenceNextSteps(arabic: arabic)
+        : ((aiResult != null && aiResult.nextSteps.isNotEmpty)
+            ? aiResult.nextSteps
+            : _offlineNextSteps(
+                dtcs: dtcs,
+                violations: ruleViolations,
+                arabic: arabic,
+              ));
 
-    final diagnosisSource = aiResult != null
+    final diagnosisSource = isInsufficientWithoutFaults
         ? (arabic
-            ? 'ذكاء اصطناعي هجين (${aiResult.provider}) + محرك القواعد'
-            : 'Hybrid AI (${aiResult.provider}) + RuleEngine')
-        : (arabic
-            ? 'فحص محلي بدون إنترنت (أكواد ECU + محرك القواعد)'
-            : 'Offline ECU Scan (DTCs + RuleEngine Only)');
-
-    final hasIssues = dtcs.isNotEmpty || ruleViolations.isNotEmpty;
+            ? 'بيانات الحساسات غير كافية — يلزم إعادة القراءة'
+            : 'Insufficient Telemetry Evidence — Re-scan Required')
+        : (aiResult != null
+            ? (arabic
+                ? 'ذكاء اصطناعي هجين (${aiResult.provider}) + محرك القواعد'
+                : 'Hybrid AI (${aiResult.provider}) + RuleEngine')
+            : (arabic
+                ? 'فحص محلي بدون إنترنت (أكواد ECU + محرك القواعد)'
+                : 'Offline ECU Scan (DTCs + RuleEngine Only)'));
 
     return Success(DiagnosticReport(
       id: 'rpt_${DateTime.now().millisecondsSinceEpoch}',
@@ -135,11 +153,25 @@ class RunDiagnosticScanUseCase {
       modelLimitations: aiResult?.limitations,
       diagnosisSource: diagnosisSource,
       isAiAvailable: isAiAvailable,
-      confidenceScore:
-          aiResult?.confidenceScore ?? (hasIssues ? 0.89 : 0.99),
-      minCostUsd: hasIssues ? 85.0 : 0.0,
-      maxCostUsd: hasIssues ? 165.0 : 0.0,
+      hasSufficientEvidence: !isInsufficientWithoutFaults,
+      confidenceScore: aiResult?.confidenceScore,
+      minCostUsd: aiResult?.minCostUsd,
+      maxCostUsd: aiResult?.maxCostUsd,
     ));
+  }
+
+  static List<TelemetrySnapshot> _filterFreshSamples(
+    List<TelemetrySnapshot> samples,
+    DateTime referenceTime,
+  ) {
+    if (samples.isEmpty) return const [];
+    return samples
+        .where(
+          (s) =>
+              referenceTime.difference(s.timestamp) <=
+              const Duration(minutes: 2),
+        )
+        .toList(growable: false);
   }
 
   static MeasuredEvidence _mergeLiveTelemetry(
@@ -147,15 +179,20 @@ class RunDiagnosticScanUseCase {
     TelemetrySnapshot? live,
   ) {
     if (live == null) return base;
+    if (base.measuredAt.difference(live.timestamp) > maxLiveTelemetryStaleness) {
+      return base;
+    }
     return MeasuredEvidence(
       detectedDtcs: base.detectedDtcs,
-      coolantTempC: live.coolantTempC,
-      batteryVoltage: live.batteryVoltage,
-      engineRpm: live.engineRpm,
-      vehicleSpeedKmH: live.vehicleSpeedKmH,
-      engineLoadPercent: live.engineLoadPercent,
-      shortTermFuelTrimPercent: base.shortTermFuelTrimPercent,
-      longTermFuelTrimPercent: base.longTermFuelTrimPercent,
+      coolantTempC: live.coolantTempC ?? base.coolantTempC,
+      batteryVoltage: live.batteryVoltage ?? base.batteryVoltage,
+      engineRpm: live.engineRpm ?? base.engineRpm,
+      vehicleSpeedKmH: live.vehicleSpeedKmH ?? base.vehicleSpeedKmH,
+      engineLoadPercent: live.engineLoadPercent ?? base.engineLoadPercent,
+      shortTermFuelTrimPercent:
+          live.shortTermFuelTrimPercent ?? base.shortTermFuelTrimPercent,
+      longTermFuelTrimPercent:
+          live.longTermFuelTrimPercent ?? base.longTermFuelTrimPercent,
       measuredAt: live.timestamp.isAfter(base.measuredAt)
           ? live.timestamp
           : base.measuredAt,
@@ -165,6 +202,7 @@ class RunDiagnosticScanUseCase {
   Future<AiAnalyzeResponse?> _tryAnalyzeRemotely({
     required List<DtcFault> dtcs,
     required MeasuredEvidence evidence,
+    required List<TelemetrySnapshot> recentSamples,
     required bool arabic,
   }) async {
     final gateway = _aiGateway;
@@ -174,6 +212,7 @@ class RunDiagnosticScanUseCase {
         vehicle: _vehicleContextProvider(),
         dtcs: dtcs,
         evidence: evidence,
+        recentSamples: recentSamples,
         lang: arabic ? 'ar' : 'en',
       );
     } catch (e, st) {
@@ -184,6 +223,20 @@ class RunDiagnosticScanUseCase {
       );
       return null;
     }
+  }
+
+  static String _insufficientEvidenceExplanation({required bool arabic}) {
+    return arabic
+        ? 'لم تصل قراءات حساسات كافية من كمبيوتر السيارة لتأكيد سلامة المركبة. تأكد من تشغيل الإشعال واستقرار اتصال المحول ثم أعد الفحص.'
+        : 'Insufficient live ECU sensor readings were received to certify vehicle health. Ensure ignition is ON, verify adapter stability, and re-run the scan.';
+  }
+
+  static List<String> _insufficientEvidenceNextSteps({required bool arabic}) {
+    return [
+      arabic
+          ? 'تحقق من تثبيت محول OBD-II وتشغيل مفتاح الإشعال (Ignition ON) ثم أعد المحاولة.'
+          : 'Confirm the OBD-II adapter is seated with Ignition ON and re-run the diagnostic scan.',
+    ];
   }
 
   static List<DtcFault> _localizeKnownDtcsArabic(List<DtcFault> dtcs) {

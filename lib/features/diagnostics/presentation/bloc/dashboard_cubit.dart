@@ -11,12 +11,15 @@ import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_s
 import 'dashboard_state.dart';
 
 class DashboardCubit extends Cubit<DashboardState> {
+  static const int _maxSampleWindow = 10;
+
   final IObdRepository _obdRepository;
   final RunDiagnosticScanUseCase _runDiagnosticScanUseCase;
 
   StreamSubscription<TelemetrySnapshot>? _telemetrySub;
   StreamSubscription<ConnectionStatus>? _connectionSub;
   DateTime? _sessionStartedAt;
+  final List<TelemetrySnapshot> _recentSamples = [];
 
   DashboardCubit({
     required IObdRepository obdRepository,
@@ -29,10 +32,17 @@ class DashboardCubit extends Cubit<DashboardState> {
 
   void _initStreams() {
     _connectionSub = _obdRepository.connectionStatusStream.listen((status) {
-      if (status == ConnectionStatus.disconnected) {
+      if (status == ConnectionStatus.disconnected ||
+          status == ConnectionStatus.error) {
         _sessionStartedAt = null;
+        _recentSamples.clear();
+        emit(state.copyWith(
+          connectionStatus: status,
+          clearTelemetry: true,
+        ));
+      } else {
+        emit(state.copyWith(connectionStatus: status));
       }
-      emit(state.copyWith(connectionStatus: status));
     });
 
     _telemetrySub = _obdRepository.streamLiveTelemetry().listen((snapshot) {
@@ -40,9 +50,15 @@ class DashboardCubit extends Cubit<DashboardState> {
       final elapsedSeconds = snapshot.timestamp.difference(startedAt).inSeconds;
       final nextDuration =
           elapsedSeconds > 0 ? Duration(seconds: elapsedSeconds) : Duration.zero;
-      final nextMaxSpeed = snapshot.vehicleSpeedKmH > state.maxSpeedKmH
-          ? snapshot.vehicleSpeedKmH
+      final speed = snapshot.vehicleSpeedKmH;
+      final nextMaxSpeed = (speed != null && speed > state.maxSpeedKmH)
+          ? speed
           : state.maxSpeedKmH;
+
+      _recentSamples.add(snapshot);
+      if (_recentSamples.length > _maxSampleWindow) {
+        _recentSamples.removeAt(0);
+      }
 
       emit(state.copyWith(
         telemetry: snapshot,
@@ -57,6 +73,7 @@ class DashboardCubit extends Cubit<DashboardState> {
 
     final result = await _runDiagnosticScanUseCase(
       liveSnapshot: state.telemetry,
+      recentSamples: List.unmodifiable(_recentSamples),
     );
     switch (result) {
       case Success(data: final report):
@@ -73,7 +90,8 @@ class DashboardCubit extends Cubit<DashboardState> {
   }
 
   Future<bool> toggleConnectionMode({required bool usePhysicalBle}) async {
-    emit(state.copyWith(clearError: true));
+    emit(state.copyWith(clearError: true, clearTelemetry: true));
+    _recentSamples.clear();
     final result = await _obdRepository.toggleConnection(
       usePhysicalBle: usePhysicalBle,
     );
@@ -99,6 +117,7 @@ class DashboardCubit extends Cubit<DashboardState> {
       _obdRepository.availableSimulationScenarios;
 
   void setSimulationScenario(String key) {
+    _recentSamples.clear();
     _obdRepository.setSimulationScenario(key);
   }
 
@@ -112,6 +131,7 @@ class DashboardCubit extends Cubit<DashboardState> {
 
   void clearSession() {
     _sessionStartedAt = null;
+    _recentSamples.clear();
     emit(DashboardState(
       telemetry: state.telemetry,
       connectionStatus: state.connectionStatus,

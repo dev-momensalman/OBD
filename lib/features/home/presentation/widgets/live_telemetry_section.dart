@@ -6,12 +6,12 @@ import 'package:obd_vision/features/home/presentation/widgets/cockpit_cluster_vi
 /// Live Telemetry Section displaying the automotive digital instrument cluster
 /// (`CockpitClusterView`) in place of the legacy 3-card row.
 class LiveTelemetrySection extends StatelessWidget {
-  final double speedKmH;
-  final int engineRpm;
-  final double coolantTemp;
+  final double? speedKmH;
+  final int? engineRpm;
+  final double? coolantTemp;
   final String tempUnit;
   final String distanceUnit;
-  final double alternatorVoltage;
+  final double? alternatorVoltage;
   final double maxSpeedKmH;
   final Duration sessionDuration;
   final bool isConnected;
@@ -23,12 +23,12 @@ class LiveTelemetrySection extends StatelessWidget {
 
   const LiveTelemetrySection({
     super.key,
-    this.speedKmH = 0.0,
-    this.engineRpm = 780,
-    this.coolantTemp = 96.0,
+    this.speedKmH,
+    this.engineRpm,
+    this.coolantTemp,
     this.tempUnit = '°C',
     this.distanceUnit = 'km',
-    this.alternatorVoltage = 13.8,
+    this.alternatorVoltage,
     this.maxSpeedKmH = 0.0,
     this.sessionDuration = Duration.zero,
     this.isConnected = true,

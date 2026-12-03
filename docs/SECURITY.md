@@ -9,11 +9,11 @@
 | Threat Category | Potential Threat Scenario | Mitigation Implemented |
 |---|---|---|
 | **Spoofing** | Unauthorized API/PostgREST access or spoofed user profile updates | Supabase Auth short-lived JWTs + deep-link PKCE/OTP verification (`obdvision://login-callback`, `obdvision://reset-password`); authenticated `Authorization: Bearer <jwt>` headers on API calls. |
-| **Tampering** | Malicious tampering with OBD-II scan packets or corrupted BLE JSON frames | Strict schema/type validation in `PidDecoder` and ESP32 JSON parser (`0000FFE0`); read-only OBD-II queries (`connect`, `read_dtcs`, `live_start`, `diagnose` — no ECU actuation/flashing). |
-| **Repudiation** | Disputed diagnostic verdicts when offline vs online | Immutable scan timestamps (`DateTime`), explicit `isAiAvailable` flag, deterministic `RuleEngine` attribution, and Supabase audit logs. |
-| **Information Disclosure** | Leakage of VIN, GPS coordinates, or user tokens | Secrets injected via `AppEnv` (`--dart-define` / `.env`, excluded from git); Supabase PostgREST RLS (`auth.uid() = user_id`); HTTPS/TLS 1.3 transport. |
-| **Denial of Service** | High-frequency telemetry streams (10–20 Hz) freezing UI or overflowing BLE buffers | Bounded stream emission + newline-framed BLE JSON buffer limits; explicit `Dio` connect/receive timeouts (`AiEngineClient`) with instant `RuleEngine`-only offline fallback. |
-| **Elevation of Privilege** | One vehicle owner accessing another user's garage, reports, or bookings | Supabase PostgreSQL Row Level Security (RLS) policies enforcing `auth.uid() = user_id` on `Vehicles`, `DiagnosticReports`, `ServiceBookings`, `SupportMessages`, and `'reports'` Storage objects. |
+| **Tampering** | Malicious tampering with OBD-II scan packets or corrupted BLE JSON frames | Strict byte-level framing (`Esp32BleFrameParser`), schema/type validation, explicit `BleCommandCoordinator` `cmd`/`req_id` matching, and non-actuating OBD-II query defaults (`connect`, `read_dtcs`, `live_start`, `status`). |
+| **Repudiation** | Disputed diagnostic verdicts when offline vs online | Immutable scan timestamps (`DateTime`), explicit `isAiAvailable` and `hasSufficientEvidence` flags, deterministic `RuleEngine` attribution. |
+| **Information Disclosure** | Leakage of VIN, GPS coordinates, or user tokens | Secrets injected via `AppEnv` (`--dart-define`, never committed); versioned Supabase RLS migrations in `supabase/migrations/0001_initial_schema_and_rls.sql`; HTTPS/TLS transport. |
+| **Denial of Service** | High-frequency telemetry streams (10–20 Hz) freezing UI or overflowing BLE buffers | Bounded stream emission, single-command FIFO serialization, newline-framed BLE buffer capping on unterminated tails; `Dio` timeouts (`AiEngineClient`) with instant `RuleEngine` fallback. |
+| **Elevation of Privilege** | One vehicle owner accessing another user's garage, reports, or bookings | Versioned RLS migrations enforcing `auth.uid() = "UserId"` across `Vehicles`, `DiagnosticReports`, `ServiceBookings`, `SupportMessages`, `ContactRequests`, and `'reports'` Storage objects (with staging isolation script in `supabase/tests/rls_isolation_test.sql`). |
 
 ---
 
@@ -44,4 +44,4 @@ USING (true);
 
 1. **Online Separation:** `DiagnosticReport` strictly separates `measuredEvidence` / `ruleFindings` from `rankedCauses` (`AiInferenceBadge` shown only when cloud AI produced hypotheses).
 2. **Offline Guardrail:** When the network or `obd-ai-engine.vercel.app` is unreachable, the app NEVER invents placeholder Cylinder/Ignition causes and NEVER displays `AiInferenceBadge`. It shows verified DTC codes, deterministic `RuleEngine` findings, and a localized retry notice.
-3. **Read-Only ECU Boundary:** Clear-DTC (`clear_dtcs` / Mode `04`) requires explicit user confirmation; no ECU calibration/flashing is permitted.
+3. **State-Mutating Commands Guardrail:** While ESP32 protocol constants list `clear_dtcs`, `config_set`, and `restart`, live telemetry acquisition in the app does not issue those commands automatically; any future invocation MUST gate behind explicit user confirmation and vehicle stationary checks. No ECU calibration/flashing is permitted.

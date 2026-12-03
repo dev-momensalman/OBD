@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:obd_vision/core/errors/exceptions.dart';
 import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/result.dart';
 import '../../domain/entities/ai_scenario.dart';
@@ -39,8 +40,8 @@ class ObdRepositoryImpl implements IObdRepository {
 
   bool get isPhysicalBle => _usePhysicalBle;
 
-  void _startTelemetryForwarding() {
-    _telemetrySub?.cancel();
+  Future<void> _startTelemetryForwarding() async {
+    await _telemetrySub?.cancel();
     final ble = _bleDataSource;
     if (_usePhysicalBle && ble != null) {
       _telemetrySub = ble.telemetryStream.listen((model) {
@@ -57,15 +58,15 @@ class ObdRepositoryImpl implements IObdRepository {
     }
   }
 
-  void _stopTelemetryForwardingIfUnused() {
+  Future<void> _stopTelemetryForwardingIfUnused() async {
     if (!_telemetryController.hasListener) {
-      _telemetrySub?.cancel();
+      await _telemetrySub?.cancel();
       _telemetrySub = null;
     }
   }
 
-  void _startConnectionForwarding() {
-    _connectionSub?.cancel();
+  Future<void> _startConnectionForwarding() async {
+    await _connectionSub?.cancel();
     final ble = _bleDataSource;
     if (_usePhysicalBle && ble != null) {
       _connectionSub = ble.connectionStatusStream.listen((status) {
@@ -82,20 +83,40 @@ class ObdRepositoryImpl implements IObdRepository {
     }
   }
 
-  void _stopConnectionForwardingIfUnused() {
+  Future<void> _stopConnectionForwardingIfUnused() async {
     if (!_connectionController.hasListener) {
-      _connectionSub?.cancel();
+      await _connectionSub?.cancel();
       _connectionSub = null;
     }
   }
 
-  void _resyncActiveStreams() {
+  Future<void> _resyncActiveStreams() async {
     if (_telemetryController.hasListener) {
-      _startTelemetryForwarding();
+      await _startTelemetryForwarding();
     }
     if (_connectionController.hasListener) {
-      _startConnectionForwarding();
+      await _startConnectionForwarding();
     }
+  }
+
+  Failure _mapException(
+    Object error,
+    String operation, {
+    required bool isBleOperation,
+  }) {
+    if (error is BleCommandTimeoutException) {
+      return ObdTimeoutFailure('OBD adapter command timed out (${error.command})');
+    }
+    if (error is BleDisconnectedException) {
+      return const BluetoothFailure('ESP32 OBD-II adapter disconnected');
+    }
+    if (error is ObdProtocolException) {
+      return ObdProtocolFailure(error.message);
+    }
+    if (isBleOperation) {
+      return BluetoothFailure('$operation failed: $error');
+    }
+    return ObdProtocolFailure('$operation failed: $error');
   }
 
   @override
@@ -121,10 +142,13 @@ class ObdRepositoryImpl implements IObdRepository {
       final entities = models.map((m) => m.toEntity()).toList();
       return Success(entities);
     } catch (e) {
-      if (_usePhysicalBle) {
-        return Err(BluetoothFailure('ESP32 BLE DTC scan failed: $e'));
-      }
-      return Err(ObdProtocolFailure('Failed to scan active fault codes: $e'));
+      return Err(
+        _mapException(
+          e,
+          'Active fault code scan',
+          isBleOperation: _usePhysicalBle,
+        ),
+      );
     }
   }
 
@@ -138,10 +162,13 @@ class ObdRepositoryImpl implements IObdRepository {
           : await _mockDataSource.fetchMeasuredEvidence(detectedDtcs);
       return Success(model.toEntity());
     } catch (e) {
-      if (_usePhysicalBle) {
-        return Err(BluetoothFailure('ESP32 BLE telemetry fetch failed: $e'));
-      }
-      return Err(ObdProtocolFailure('Failed to fetch measured evidence: $e'));
+      return Err(
+        _mapException(
+          e,
+          'Measured telemetry fetch',
+          isBleOperation: _usePhysicalBle,
+        ),
+      );
     }
   }
 
@@ -152,7 +179,7 @@ class ObdRepositoryImpl implements IObdRepository {
     if (!usePhysicalBle) {
       _usePhysicalBle = false;
       await _bleDataSource?.disconnect(silent: true);
-      _resyncActiveStreams();
+      await _resyncActiveStreams();
       if (!_connectionController.isClosed) {
         _connectionController.add(ConnectionStatus.connected);
       }
@@ -169,13 +196,17 @@ class ObdRepositoryImpl implements IObdRepository {
     try {
       await ble.connectToAdapter();
       _usePhysicalBle = true;
-      _resyncActiveStreams();
+      await _resyncActiveStreams();
       return const Success(null);
     } catch (e) {
       _usePhysicalBle = false;
-      _resyncActiveStreams();
+      await _resyncActiveStreams();
       return Err(
-        BluetoothFailure('Failed to connect to ESP32 OBD-II adapter: $e'),
+        _mapException(
+          e,
+          'ESP32 OBD-II adapter connection',
+          isBleOperation: true,
+        ),
       );
     }
   }
@@ -192,7 +223,13 @@ class ObdRepositoryImpl implements IObdRepository {
       final devices = await ble.scanForAdapters();
       return Success(devices);
     } catch (e) {
-      return Err(BluetoothFailure('BLE adapter scan failed: $e'));
+      return Err(
+        _mapException(
+          e,
+          'BLE adapter scan',
+          isBleOperation: true,
+        ),
+      );
     }
   }
 
@@ -213,5 +250,21 @@ class ObdRepositoryImpl implements IObdRepository {
   @override
   void setSimulationScenario(String key) {
     _mockDataSource.setScenario(key);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _telemetrySub?.cancel();
+    await _connectionSub?.cancel();
+    _telemetrySub = null;
+    _connectionSub = null;
+    if (!_telemetryController.isClosed) {
+      await _telemetryController.close();
+    }
+    if (!_connectionController.isClosed) {
+      await _connectionController.close();
+    }
+    await _bleDataSource?.dispose();
+    await _mockDataSource.dispose();
   }
 }

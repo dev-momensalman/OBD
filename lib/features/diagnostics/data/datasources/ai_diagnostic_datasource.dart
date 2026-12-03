@@ -4,6 +4,7 @@ import '../../domain/entities/ai_scenario.dart';
 import '../../domain/entities/dtc_fault.dart';
 import '../../domain/entities/measured_evidence.dart';
 import '../../domain/entities/ranked_cause.dart';
+import '../../domain/entities/telemetry_snapshot.dart';
 import '../../domain/repositories/i_ai_diagnostic_gateway.dart';
 
 /// Calls `https://obd-ai-engine.vercel.app/api/analyze` with sensor samples
@@ -104,35 +105,95 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
         'ECT sensor verification: compare live ECT reading against infrared scan of thermostat housing.',
   };
 
-  @override
-  Future<AiAnalyzeResponse> analyze({
-    required Map<String, dynamic> vehicle,
+  /// Builds a payload from real timestamped telemetry samples only — never
+  /// cloning a single sample into a synthetic time series or inventing vehicle specs.
+  static Map<String, dynamic> buildAnalyzePayload({
+    Map<String, dynamic>? vehicle,
     required List<DtcFault> dtcs,
     required MeasuredEvidence evidence,
+    List<TelemetrySnapshot> recentSamples = const [],
     required String lang,
-  }) async {
-    final sample = <String, dynamic>{
-      if (evidence.engineRpm != null) 'rpm': evidence.engineRpm,
-      if (evidence.vehicleSpeedKmH != null) 'speed': evidence.vehicleSpeedKmH,
-      if (evidence.coolantTempC != null) 'ect': evidence.coolantTempC,
-      if (evidence.batteryVoltage != null) 'voltage': evidence.batteryVoltage,
-      if (evidence.engineLoadPercent != null)
-        'load': evidence.engineLoadPercent,
-      if (evidence.shortTermFuelTrimPercent != null)
-        'stft': evidence.shortTermFuelTrimPercent,
-      if (evidence.longTermFuelTrimPercent != null)
-        'ltft': evidence.longTermFuelTrimPercent,
-    };
+  }) {
+    final samples = <Map<String, dynamic>>[];
 
-    final payload = {
-      'vehicle': vehicle,
+    for (final s in recentSamples) {
+      final map = _snapshotToSampleMap(s);
+      if (map.isNotEmpty) {
+        samples.add(map);
+      }
+    }
+
+    if (samples.isEmpty) {
+      final fallbackSample = <String, dynamic>{
+        if (evidence.engineRpm != null) 'rpm': evidence.engineRpm,
+        if (evidence.vehicleSpeedKmH != null) 'speed': evidence.vehicleSpeedKmH,
+        if (evidence.coolantTempC != null) 'ect': evidence.coolantTempC,
+        if (evidence.batteryVoltage != null) 'voltage': evidence.batteryVoltage,
+        if (evidence.engineLoadPercent != null)
+          'load': evidence.engineLoadPercent,
+        if (evidence.shortTermFuelTrimPercent != null)
+          'stft': evidence.shortTermFuelTrimPercent,
+        if (evidence.longTermFuelTrimPercent != null)
+          'ltft': evidence.longTermFuelTrimPercent,
+      };
+      if (fallbackSample.isNotEmpty) {
+        samples.add(fallbackSample);
+      }
+    }
+
+    double? sampleIntervalSec;
+    if (recentSamples.length >= 2) {
+      final totalMs = recentSamples.last.timestamp
+          .difference(recentSamples.first.timestamp)
+          .inMilliseconds;
+      if (totalMs > 0) {
+        sampleIntervalSec =
+            (totalMs / (recentSamples.length - 1) / 1000.0).clamp(0.05, 60.0);
+      }
+    }
+
+    final displacement = vehicle?['displacement_l'];
+
+    return <String, dynamic>{
+      if (vehicle != null && vehicle.isNotEmpty) 'vehicle': vehicle,
       'dtcs': dtcs.map((d) => d.code).toList(),
-      // Backend feature extractor requires >=6 samples for idle/coolant features
-      'samples': List.generate(6, (_) => Map<String, dynamic>.of(sample)),
-      'sample_interval': 0.25,
-      'displacement_liters': vehicle['displacement_l'] ?? 1.6,
+      'samples': samples,
+      if (sampleIntervalSec != null) 'sample_interval': sampleIntervalSec,
+      if (displacement != null) 'displacement_liters': displacement,
       'lang': lang,
     };
+  }
+
+  static Map<String, dynamic> _snapshotToSampleMap(TelemetrySnapshot s) {
+    return <String, dynamic>{
+      if (s.engineRpm != null) 'rpm': s.engineRpm,
+      if (s.vehicleSpeedKmH != null) 'speed': s.vehicleSpeedKmH,
+      if (s.coolantTempC != null) 'ect': s.coolantTempC,
+      if (s.batteryVoltage != null) 'voltage': s.batteryVoltage,
+      if (s.engineLoadPercent != null) 'load': s.engineLoadPercent,
+      if (s.shortTermFuelTrimPercent != null) 'stft': s.shortTermFuelTrimPercent,
+      if (s.longTermFuelTrimPercent != null) 'ltft': s.longTermFuelTrimPercent,
+      if (s.throttlePositionPercent != null)
+        'throttle': s.throttlePositionPercent,
+      if (s.mapKpa != null) 'map_kpa': s.mapKpa,
+    };
+  }
+
+  @override
+  Future<AiAnalyzeResponse> analyze({
+    Map<String, dynamic>? vehicle,
+    required List<DtcFault> dtcs,
+    required MeasuredEvidence evidence,
+    List<TelemetrySnapshot> recentSamples = const [],
+    required String lang,
+  }) async {
+    final payload = buildAnalyzePayload(
+      vehicle: vehicle,
+      dtcs: dtcs,
+      evidence: evidence,
+      recentSamples: recentSamples,
+      lang: lang,
+    );
 
     final json = await _client.postJson('/api/analyze', data: payload);
     return parseAnalyzeResponse(json, isArabic: lang == 'ar');
@@ -271,11 +332,11 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
     }
 
     DtcSeverity? severity;
-    double confidence = mlTopProb ?? 0.85;
+    double? confidence = mlTopProb;
     for (final finding in ruleFindings.whereType<Map<String, dynamic>>()) {
       final sev = (finding['severity'] as String? ?? '').toLowerCase();
       final ruleConf = (finding['confidence'] as num?)?.toDouble();
-      if (ruleConf != null && ruleConf > confidence) {
+      if (ruleConf != null && (confidence == null || ruleConf > confidence)) {
         confidence = ruleConf;
       }
       if (sev == 'critical' || sev == 'high') {
@@ -290,7 +351,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
       nextSteps: nextSteps,
       safetyWarning: safety,
       limitations: limitations,
-      confidenceScore: confidence.clamp(0.1, 0.99),
+      confidenceScore: confidence?.clamp(0.1, 0.99),
       severityOverride: severity,
       provider: meta['provider'] as String? ?? 'hybrid-ai',
     );

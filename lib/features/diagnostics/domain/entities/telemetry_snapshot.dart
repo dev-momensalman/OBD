@@ -1,25 +1,47 @@
 import 'package:equatable/equatable.dart';
 
+enum TelemetrySource { physicalBle, simulator, unknown }
+
 class TelemetrySnapshot extends Equatable {
-  final double engineRpm;
-  final double vehicleSpeedKmH;
-  final double coolantTempC;
-  final double batteryVoltage;
-  final double engineLoadPercent;
+  final double? engineRpm;
+  final double? vehicleSpeedKmH;
+  final double? coolantTempC;
+  final double? batteryVoltage;
+  final double? engineLoadPercent;
+  final double? shortTermFuelTrimPercent;
+  final double? longTermFuelTrimPercent;
+  final double? throttlePositionPercent;
+  final double? mapKpa;
   final DateTime timestamp;
+  final TelemetrySource source;
 
   const TelemetrySnapshot({
-    required this.engineRpm,
-    required this.vehicleSpeedKmH,
-    required this.coolantTempC,
-    required this.batteryVoltage,
-    required this.engineLoadPercent,
+    this.engineRpm,
+    this.vehicleSpeedKmH,
+    this.coolantTempC,
+    this.batteryVoltage,
+    this.engineLoadPercent,
+    this.shortTermFuelTrimPercent,
+    this.longTermFuelTrimPercent,
+    this.throttlePositionPercent,
+    this.mapKpa,
     required this.timestamp,
+    this.source = TelemetrySource.unknown,
   });
 
-  bool get isOverheating => coolantTempC >= 105.0;
-  bool get isCriticalOverheat => coolantTempC >= 115.0;
-  bool get isLowBattery => batteryVoltage < 11.8;
+  bool get isOverheating => coolantTempC != null && coolantTempC! >= 105.0;
+  bool get isCriticalOverheat => coolantTempC != null && coolantTempC! >= 115.0;
+  bool get isLowBattery => batteryVoltage != null && batteryVoltage! < 11.8;
+
+  int get coreReadingCount {
+    var count = 0;
+    if (engineRpm != null) count++;
+    if (vehicleSpeedKmH != null) count++;
+    if (coolantTempC != null) count++;
+    if (batteryVoltage != null) count++;
+    if (engineLoadPercent != null) count++;
+    return count;
+  }
 
   @override
   List<Object?> get props => [
@@ -28,6 +50,11 @@ class TelemetrySnapshot extends Equatable {
         coolantTempC,
         batteryVoltage,
         engineLoadPercent,
+        shortTermFuelTrimPercent,
+        longTermFuelTrimPercent,
+        throttlePositionPercent,
+        mapKpa,
         timestamp,
+        source,
       ];
 }

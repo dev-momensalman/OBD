@@ -116,11 +116,11 @@ class _HomePageState extends State<HomePage> {
     return BlocBuilder<DashboardCubit, DashboardState>(
       builder: (context, state) {
         final telemetry = state.telemetry;
-        final rpm = telemetry?.engineRpm.toInt() ?? 780;
-        final coolant = telemetry?.coolantTempC ?? 96.0;
-        final voltage = telemetry?.batteryVoltage ?? 13.8;
+        final rpm = telemetry?.engineRpm?.toInt();
+        final coolant = telemetry?.coolantTempC;
+        final voltage = telemetry?.batteryVoltage;
         final isConnected = state.isConnected;
-        final healthScore = state.latestReport?.vehicleHealthScore ?? 86;
+        final healthScore = state.latestReport?.vehicleHealthScore;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,7 +168,7 @@ class _HomePageState extends State<HomePage> {
 
               // 3. Live Dynamic Digital Cockpit Cluster (10Hz StreamLiveTelemetryUseCase)
               LiveTelemetrySection(
-                speedKmH: telemetry?.vehicleSpeedKmH ?? 0.0,
+                speedKmH: telemetry?.vehicleSpeedKmH,
                 engineRpm: rpm,
                 coolantTemp: coolant,
                 tempUnit: settings.tempUnit,

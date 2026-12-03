@@ -87,6 +87,9 @@ class _FakeObdRepository implements IObdRepository {
 
   @override
   void setSimulationScenario(String key) {}
+
+  @override
+  Future<void> dispose() async {}
 }
 
 void main() {
@@ -122,22 +125,19 @@ void main() {
     expect(find.text('Corolla 2018'), findsOneWidget);
     expect(find.text('Connected · OBD-II v2.4'), findsOneWidget);
 
-    // Verify System Health card
-    expect(find.text('86'), findsOneWidget);
+    // Verify System Health card (honest `--` placeholder prior to first scan)
+    expect(find.text('--'), findsOneWidget);
     expect(find.text('HEALTH'), findsOneWidget);
     expect(find.text('Early Warning'), findsOneWidget);
     expect(find.text('Run diagnosis'), findsOneWidget);
 
-    // Verify Digital Cockpit Telemetry
+    // Verify Digital Cockpit Telemetry (Speed + Max Speed both 0 from simulator)
     expect(find.byType(CockpitClusterView), findsOneWidget);
     expect(find.text('Live Telemetry'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2)); // Speed + Max Speed
+    expect(find.text('0'), findsNWidgets(2));
     expect(find.text('km/h'), findsNWidgets(2));
-    expect(find.text('780'), findsOneWidget);
     expect(find.text('RPM'), findsOneWidget);
-    expect(find.text('96'), findsOneWidget);
     expect(find.text('°C'), findsOneWidget);
-    expect(find.text('13.8'), findsOneWidget);
     expect(find.text('V'), findsOneWidget);
     expect(find.text('MAX SPEED'), findsOneWidget);
     expect(find.text('DURATION'), findsOneWidget);

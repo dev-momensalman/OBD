@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:obd_vision/core/errors/exceptions.dart';
 import 'package:obd_vision/core/errors/failures.dart';
 import 'package:obd_vision/core/utils/pid_decoder.dart';
 import 'package:obd_vision/features/diagnostics/data/datasources/ble_obd_datasource.dart';
 import 'package:obd_vision/features/diagnostics/data/datasources/mock_obd_datasource.dart';
+import 'package:obd_vision/features/diagnostics/data/models/measured_evidence_model.dart';
+import 'package:obd_vision/features/diagnostics/data/models/telemetry_snapshot_model.dart';
 import 'package:obd_vision/features/diagnostics/data/repositories/obd_repository_impl.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
 
 class _MockBleObdDataSource extends Mock implements BleObdDataSource {}
 
@@ -26,7 +32,7 @@ void main() {
     });
   });
 
-  group('Esp32BleFrameParser Fragmented JSON Frame Reassembly', () {
+  group('Esp32BleFrameParser Edge & Safety Cases', () {
     test('reassembles split MTU chunks ending in newline and drops invalid lines', () {
       final parser = Esp32BleFrameParser();
 
@@ -44,9 +50,58 @@ void main() {
       expect(tail.length, 1);
       expect(tail.first['partial'], isTrue);
     });
+
+    test('decodes multi-byte UTF-8 Arabic characters split across BLE packets losslessly', () {
+      final parser = Esp32BleFrameParser();
+      final bytes = utf8.encode('{"msg":"تقطيع في الأسطوانة"}\n');
+      // Split right inside multi-byte Arabic codepoint
+      final chunk1 = bytes.sublist(0, 12);
+      final chunk2 = bytes.sublist(12);
+
+      expect(parser.feedBytes(chunk1), isEmpty);
+      final decoded = parser.feedBytes(chunk2);
+      expect(decoded.single['msg'], 'تقطيع في الأسطوانة');
+    });
+
+    test('preserves complete valid frames in overflow chunk and drops non-map primitives', () {
+      final parser = Esp32BleFrameParser();
+      final bigTail = 'x' * 9000;
+      final frames = parser.feedChunk(
+        '42\r\n["arr"]\r\n{"rpm":1800}\r\n{bad_json}\r\n{"rpm":1950}\r\n$bigTail',
+      );
+
+      expect(frames.length, 2);
+      expect(frames[0]['rpm'], 1800);
+      expect(frames[1]['rpm'], 1950);
+
+      // Recovery after overflow tail truncation
+      final recovered = parser.feedChunk('{"rpm":900}\n');
+      expect(recovered.single['rpm'], 900);
+    });
   });
 
-  group('Esp32JsonProtocol Decoding', () {
+  group('Esp32JsonProtocol & Model Null Safety', () {
+    test('leaves missing sensors as null instead of synthetic defaults', () {
+      final partial = Esp32JsonProtocol.parseTelemetryJson(const {'rpm': 1420});
+      expect(partial.engineRpm, 1420.0);
+      expect(partial.vehicleSpeedKmH, isNull);
+      expect(partial.coolantTempC, isNull);
+      expect(partial.batteryVoltage, isNull);
+      expect(partial.engineLoadPercent, isNull);
+      expect(partial.source, TelemetrySource.physicalBle);
+    });
+
+    test('tryParseTelemetryJson rejects non-telemetry control frames', () {
+      expect(
+        Esp32JsonProtocol.tryParseTelemetryJson(const {'type': 'ack', 'ok': true}),
+        isNull,
+      );
+      expect(
+        Esp32JsonProtocol.tryParseTelemetryJson(const <String, dynamic>{}),
+        isNull,
+      );
+    });
+
     test('parses ESP32 live_data JSON telemetry and MeasuredEvidence', () {
       final json = <String, dynamic>{
         'type': 'live_data',
@@ -71,7 +126,20 @@ void main() {
       expect(evidence.detectedDtcs, const ['P0171']);
     });
 
-    test('parses both map objects and string DTC lists from FFE3 responses', () {
+    test('parses DTCs and throws ObdProtocolException when dtcs array is missing or invalid', () {
+      expect(
+        () => Esp32JsonProtocol.parseDtcsJson(const {'cmd': 'read_dtcs'}),
+        throwsA(isA<ObdProtocolException>()),
+      );
+      expect(
+        () => Esp32JsonProtocol.parseDtcsJson(const {'dtcs': 'bad_type'}),
+        throwsA(isA<ObdProtocolException>()),
+      );
+      expect(
+        Esp32JsonProtocol.parseDtcsJson(const {'dtcs': <String>[]}),
+        isEmpty,
+      );
+
       final objResponse = <String, dynamic>{
         'cmd': 'read_dtcs',
         'dtcs': [
@@ -84,25 +152,147 @@ void main() {
             'code': 'P0217',
             'severity': 'critical',
           },
+          'P2999',
         ],
       };
 
       final parsed = Esp32JsonProtocol.parseDtcsJson(objResponse);
-      expect(parsed.length, 2);
-      expect(parsed[0].code, 'P0303');
-      expect(parsed[0].description, 'Cylinder 3 Misfire Detected');
-      expect(parsed[1].code, 'P0217');
+      expect(parsed.length, 3);
+      expect(parsed[0].severity, DtcSeverity.warning);
       expect(parsed[1].severity, DtcSeverity.critical);
+      expect(parsed[2].severity, DtcSeverity.unknown);
+    });
 
-      final stringList = Esp32JsonProtocol.parseDtcsJson({
-        'dtcs': ['P0420'],
+    test('MeasuredEvidenceModel and TelemetrySnapshotModel parse null and invalid types safely', () {
+      final ev = MeasuredEvidenceModel.fromJson({
+        'detectedDtcs': ['P0301', null],
+        'coolantTempC': null,
+        'batteryVoltage': '13.9',
+        'engineRpm': 'bad',
+        'measuredAt': 'invalid-date',
       });
-      expect(stringList.single.code, 'P0420');
-      expect(stringList.single.system, 'Emissions');
+      expect(ev.detectedDtcs, const ['P0301']);
+      expect(ev.coolantTempC, isNull);
+      expect(ev.batteryVoltage, 13.9);
+      expect(ev.engineRpm, isNull);
+
+      final ts = TelemetrySnapshotModel.fromJson({
+        'engineRpm': null,
+        'coolantTempC': double.nan,
+      });
+      expect(ts.engineRpm, isNull);
+      expect(ts.coolantTempC, isNull);
     });
   });
 
-  group('ObdRepositoryImpl Dual-Mode BLE/Simulator Switching', () {
+  group('BleCommandCoordinator Serialization, Timeouts & Disconnect Safety', () {
+    test('throws BleCommandTimeoutException instead of returning fake ok:true', () async {
+      final coordinator = BleCommandCoordinator();
+
+      await expectLater(
+        coordinator.send(
+          cmd: 'read_dtcs',
+          timeout: const Duration(milliseconds: 25),
+          writeBytes: (_) async {},
+        ),
+        throwsA(isA<BleCommandTimeoutException>()),
+      );
+      expect(coordinator.hasPendingCommand, isFalse);
+    });
+
+    test('rejects mismatched or cmd-less frames and only completes matching request', () async {
+      final coordinator = BleCommandCoordinator();
+
+      final future = coordinator.send(
+        cmd: 'read_dtcs',
+        timeout: const Duration(seconds: 2),
+        writeBytes: (_) async {
+          scheduleMicrotask(() {
+            expect(coordinator.handleIncomingFrame({'ok': true}), isFalse);
+            expect(coordinator.handleIncomingFrame({'cmd': 'status', 'ok': true}), isFalse);
+            expect(
+              coordinator.handleIncomingFrame({
+                'cmd': 'read_dtcs',
+                'req_id': 999,
+                'dtcs': <String>[],
+              }),
+              isFalse,
+            );
+            expect(
+              coordinator.handleIncomingFrame({
+                'cmd': 'read_dtcs',
+                'req_id': 1,
+                'ok': true,
+                'dtcs': ['P0301'],
+              }),
+              isTrue,
+            );
+          });
+        },
+      );
+
+      final resp = await future;
+      expect(resp['dtcs'], const ['P0301']);
+    });
+
+    test('serializes concurrent commands in strict FIFO order without clobbering', () async {
+      final coordinator = BleCommandCoordinator();
+      final writeOrder = <String>[];
+
+      final f1 = coordinator.send(
+        cmd: 'status',
+        writeBytes: (bytes) async {
+          final map = jsonDecode(utf8.decode(bytes).trim()) as Map<String, dynamic>;
+          writeOrder.add(map['cmd'] as String);
+          Timer(const Duration(milliseconds: 20), () {
+            coordinator.handleIncomingFrame({
+              'cmd': 'status',
+              'req_id': map['req_id'],
+              'ok': true,
+            });
+          });
+        },
+      );
+
+      final f2 = coordinator.send(
+        cmd: 'read_dtcs',
+        writeBytes: (bytes) async {
+          final map = jsonDecode(utf8.decode(bytes).trim()) as Map<String, dynamic>;
+          writeOrder.add(map['cmd'] as String);
+          scheduleMicrotask(() {
+            coordinator.handleIncomingFrame({
+              'cmd': 'read_dtcs',
+              'req_id': map['req_id'],
+              'ok': true,
+              'dtcs': <String>[],
+            });
+          });
+        },
+      );
+
+      final results = await Future.wait([f1, f2]);
+      expect(writeOrder, const ['status', 'read_dtcs']);
+      expect(results[0]['cmd'], 'status');
+      expect(results[1]['cmd'], 'read_dtcs');
+    });
+
+    test('aborts pending command with BleDisconnectedException on disconnect', () async {
+      final coordinator = BleCommandCoordinator();
+      final pending = coordinator.send(
+        cmd: 'diagnose',
+        timeout: const Duration(seconds: 5),
+        writeBytes: (_) async {
+          scheduleMicrotask(() {
+            coordinator.abortPending(const BleDisconnectedException());
+          });
+        },
+      );
+
+      await expectLater(pending, throwsA(isA<BleDisconnectedException>()));
+    });
+  });
+
+  group('ObdRepositoryImpl Dual-Mode BLE/Simulator Switching & Timeout Mapping', () {
     test('returns BluetoothFailure and reverts to simulator if BLE connect fails', () async {
       final mockDs = MockObdDataSource();
       addTearDown(mockDs.dispose);
@@ -112,6 +302,7 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => bleDs.disconnect(silent: any(named: 'silent')))
           .thenAnswer((_) async {});
+      when(() => bleDs.dispose()).thenAnswer((_) async {});
       when(() => bleDs.connectToAdapter())
           .thenThrow(Exception('Bluetooth adapter is off'));
 
@@ -119,6 +310,7 @@ void main() {
         mockDataSource: mockDs,
         bleDataSource: bleDs,
       );
+      addTearDown(repo.dispose);
 
       final result = await repo.toggleConnection(usePhysicalBle: true);
       expect(result.isError, isTrue);
@@ -127,6 +319,30 @@ void main() {
 
       final backToSim = await repo.toggleConnection(usePhysicalBle: false);
       expect(backToSim.isSuccess, isTrue);
+    });
+
+    test('maps BleCommandTimeoutException to ObdTimeoutFailure', () async {
+      final mockDs = MockObdDataSource();
+      final bleDs = _MockBleObdDataSource();
+      when(() => bleDs.telemetryStream).thenAnswer((_) => const Stream.empty());
+      when(() => bleDs.connectionStatusStream)
+          .thenAnswer((_) => const Stream.empty());
+      when(() => bleDs.connectToAdapter()).thenAnswer((_) async {});
+      when(() => bleDs.fetchDtcs()).thenThrow(
+        const BleCommandTimeoutException('read_dtcs', Duration(seconds: 4)),
+      );
+      when(() => bleDs.dispose()).thenAnswer((_) async {});
+
+      final repo = ObdRepositoryImpl(
+        mockDataSource: mockDs,
+        bleDataSource: bleDs,
+      );
+      addTearDown(repo.dispose);
+
+      await repo.toggleConnection(usePhysicalBle: true);
+      final scan = await repo.scanActiveFaultCodes();
+      expect(scan.isError, isTrue);
+      expect(scan.errorOrNull, isA<ObdTimeoutFailure>());
     });
   });
 }

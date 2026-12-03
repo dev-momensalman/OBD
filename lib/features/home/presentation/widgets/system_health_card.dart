@@ -5,7 +5,7 @@ import 'package:obd_vision/core/utils/l10n_extensions.dart';
 /// System Health & Alert Card matching Figma Node 274:983
 /// Features dynamic 86 Health score ring, early warning tag, and Run diagnosis action.
 class SystemHealthCard extends StatelessWidget {
-  final int healthScore;
+  final int? healthScore;
   final String warningTitle;
   final String warningSubtitle;
   final VoidCallback onRunDiagnosis;
@@ -13,7 +13,7 @@ class SystemHealthCard extends StatelessWidget {
 
   const SystemHealthCard({
     super.key,
-    this.healthScore = 86,
+    this.healthScore,
     this.warningTitle = 'Coolant temperature\ntrending high',
     this.warningSubtitle = 'Last scan today, 09:40 · Inspect sensor',
     required this.onRunDiagnosis,
@@ -245,11 +245,17 @@ class SystemHealthCard extends StatelessWidget {
                           width: 74,
                           height: 74,
                           child: CircularProgressIndicator(
-                            value: healthScore / 100.0,
+                            value: healthScore != null
+                                ? (healthScore! / 100.0).clamp(0.0, 1.0)
+                                : 0.0,
                             strokeWidth: 7,
                             backgroundColor: const Color(0xFFE2E8F0),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFF7C3AED), // Vibrant Purple
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              healthScore == null
+                                  ? const Color(0xFF94A3B8)
+                                  : (healthScore! < 60
+                                      ? const Color(0xFFE11D48)
+                                      : const Color(0xFF7C3AED)),
                             ),
                             strokeCap: StrokeCap.round,
                           ),
@@ -259,7 +265,7 @@ class SystemHealthCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$healthScore',
+                              healthScore != null ? '$healthScore' : '--',
                               style: GoogleFonts.inter(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,

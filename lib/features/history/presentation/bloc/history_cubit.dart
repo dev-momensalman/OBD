@@ -1,55 +1,23 @@
-import 'dart:convert';
-import 'dart:developer' as dev;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:obd_vision/core/services/app_preferences.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/diagnostic_report.dart';
-import '../../data/models/activity_log_model.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
 import '../../domain/entities/activity_log_entity.dart';
 import '../../domain/repositories/i_history_repository.dart';
 import 'history_state.dart';
 
 class HistoryCubit extends Cubit<HistoryState> {
   final IHistoryRepository _historyRepository;
-  final AppPreferences? _preferences;
   final bool Function() _isArabic;
   final List<ActivityLogEntity> _sessionLogs = [];
   String _activeFilter = 'All';
 
   HistoryCubit(
     this._historyRepository, {
-    AppPreferences? preferences,
     bool Function()? isArabic,
-  })  : _preferences = preferences,
-        _isArabic = isArabic ?? _defaultIsArabic,
+  })  : _isArabic = isArabic ?? _defaultIsArabic,
         super(const HistoryInitial()) {
-    _loadSavedLogs();
-  }
-
-  void _loadSavedLogs() {
-    final raw = _preferences?.savedHistoryLogsJson;
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      for (final item in list.whereType<Map<String, dynamic>>()) {
-        _sessionLogs.add(ActivityLogModel.fromJson(item));
-      }
-    } catch (error, stackTrace) {
-      dev.log(
-        'Failed to decode saved history logs',
-        name: 'HistoryCubit',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-  }
-
-  Future<void> _persistSessionLogs() async {
-    if (_preferences == null) return;
-    final serialized = _sessionLogs
-        .take(30)
-        .map((log) => ActivityLogModel.fromEntity(log).toJson())
-        .toList();
-    await _preferences.setSavedHistoryLogsJson(jsonEncode(serialized));
+    _sessionLogs.addAll(_historyRepository.getCachedSessionLogs());
   }
 
   static bool _defaultIsArabic() => false;
@@ -77,32 +45,60 @@ class HistoryCubit extends Cubit<HistoryState> {
     fetchHistory(filterCategory: filter == 'All' ? null : filter);
   }
 
+  static int _countMeasuredSensors(MeasuredEvidence ev) {
+    var count = 0;
+    if (ev.coolantTempC != null) count++;
+    if (ev.batteryVoltage != null) count++;
+    if (ev.engineRpm != null) count++;
+    if (ev.vehicleSpeedKmH != null) count++;
+    if (ev.engineLoadPercent != null) count++;
+    if (ev.shortTermFuelTrimPercent != null) count++;
+    if (ev.longTermFuelTrimPercent != null) count++;
+    return count;
+  }
+
   /// Records a newly completed diagnostic scan into the live history feed.
   void recordScanReport(DiagnosticReport report) {
     final arabic = _isArabic();
     final hasFaults = report.dtcs.isNotEmpty;
     final dtcSummary = report.dtcs.map((d) => d.code).join(', ');
+    final score = report.vehicleHealthScore;
+    final isWarning = hasFaults ||
+        report.overallSeverity == DtcSeverity.warning ||
+        report.overallSeverity == DtcSeverity.critical ||
+        report.overallSeverity == DtcSeverity.unknown ||
+        (score != null && score < 90);
+
+    final String title;
+    final String subtitle;
+    if (!report.hasSufficientEvidence) {
+      title = arabic ? 'بيانات حساسات غير كافية' : 'Insufficient Telemetry Scan';
+      subtitle = report.diagnosisSource;
+    } else if (hasFaults) {
+      title = report.dtcs.first.description;
+      subtitle = '$dtcSummary · ${report.diagnosisSource}';
+    } else {
+      title = arabic ? 'فحص شامل لحالة النظام' : 'Full System Health Scan';
+      subtitle = arabic
+          ? 'كافة الأنظمة تعمل بكفاءة · ${report.diagnosisSource}'
+          : 'All systems nominal · ${report.diagnosisSource}';
+    }
+
     final log = ActivityLogEntity(
       id: report.id,
       date: arabic ? 'الآن' : 'Just now',
-      title: hasFaults
-          ? (report.dtcs.first.description)
-          : (arabic ? 'فحص شامل لحالة النظام' : 'Full System Health Scan'),
-      subtitle: hasFaults
-          ? '$dtcSummary · ${report.diagnosisSource}'
-          : (arabic
-              ? 'كافة الأنظمة تعمل بكفاءة · ${report.diagnosisSource}'
-              : 'All systems nominal · ${report.diagnosisSource}'),
-      healthScore: report.vehicleHealthScore,
-      isWarning: hasFaults || report.vehicleHealthScore < 90,
+      title: title,
+      subtitle: subtitle,
+      healthScore: score ?? 0,
+      isWarning: isWarning,
       severity: report.overallSeverity.name.toUpperCase(),
       detectedDtcs: report.dtcs.map((d) => d.code).toList(),
-      sensorsRecorded: 24,
+      sensorsRecorded: _countMeasuredSensors(report.measuredEvidence),
     );
 
     _sessionLogs.removeWhere((item) => item.id == log.id);
     _sessionLogs.insert(0, log);
-    _persistSessionLogs();
+    _historyRepository.cacheSessionLogs(List.unmodifiable(_sessionLogs));
 
     if (state is HistoryLoaded) {
       final current = state as HistoryLoaded;
@@ -119,7 +115,7 @@ class HistoryCubit extends Cubit<HistoryState> {
   void clearSession() {
     _sessionLogs.clear();
     _activeFilter = 'All';
-    _preferences?.setSavedHistoryLogsJson(null);
+    _historyRepository.clearCachedSessionLogs();
     emit(const HistoryInitial());
   }
 

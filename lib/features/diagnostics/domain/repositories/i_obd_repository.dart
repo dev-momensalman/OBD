@@ -18,4 +18,5 @@ abstract class IObdRepository {
   String get activeSimulationScenarioKey;
   List<AiScenario> get availableSimulationScenarios;
   void setSimulationScenario(String key);
+  Future<void> dispose();
 }

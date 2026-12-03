@@ -28,7 +28,7 @@ lib/
 ├── l10n/                                     # Arabic (app_ar.arb) & English (app_en.arb) localizations
 ├── core/
 │   ├── config/
-│   │   └── app_env.dart                      # SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENGINE_BASE_URL, USE_MOCK_DATA
+│   │   └── app_env.dart                      # SUPABASE_URL, SUPABASE_ANON_KEY, AI_ENGINE_BASE_URL, USE_REAL_AUTH, USE_REAL_AI
 │   ├── constants/
 │   │   ├── app_assets.dart                   # Cluster skins, branding assets, QR artwork
 │   │   ├── app_colors.dart                   # Light Figma palette + brand blues + semantic status tokens

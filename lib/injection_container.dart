@@ -155,10 +155,10 @@ Future<void> initDependencies({
     () => WorkshopsRepositoryImpl(sl()),
   );
   sl.registerLazySingleton<IHistoryRepository>(
-    () => HistoryRepositoryImpl(sl()),
+    () => HistoryRepositoryImpl(sl(), preferences: sl()),
   );
   sl.registerLazySingleton<IProfileRepository>(
-    () => ProfileRepositoryImpl(sl()),
+    () => ProfileRepositoryImpl(sl(), preferences: sl()),
   );
 
   // Use Cases
@@ -209,7 +209,6 @@ Future<void> initDependencies({
   sl.registerFactory<HistoryCubit>(
     () => HistoryCubit(
       sl(),
-      preferences: sl(),
       isArabic: () => sl<SettingsCubit>().state.isArabic,
     ),
   );
@@ -217,25 +216,35 @@ Future<void> initDependencies({
     () => ProfileCubit(
       sl(),
       authRepository: sl(),
-      preferences: sl(),
     ),
   );
 }
 
-Map<String, dynamic> _buildActiveVehicleContext() {
+Map<String, dynamic>? _buildActiveVehicleContext() {
   final vehicle = sl<VehicleCubit>().state.activeVehicle;
   if (vehicle == null) {
-    return const {'make': 'Toyota', 'model': 'Corolla', 'year': 2018};
+    return null;
   }
-  final parts = vehicle.name.trim().split(RegExp(r'\s+'));
-  final hasSeparateBrandAndModel =
-      parts.length >= 3 && !RegExp(r'^\d{4}$').hasMatch(parts[1]);
-  final model = hasSeparateBrandAndModel
-      ? parts[1]
-      : (parts.isNotEmpty ? parts.first : vehicle.name);
-  return {
-    'make': vehicle.brand,
-    'model': model,
-    'year': int.tryParse(vehicle.modelYear) ?? 2018,
+  final make = vehicle.brand.trim();
+  final rawName = vehicle.name.trim();
+  final parts = rawName.isEmpty ? const <String>[] : rawName.split(RegExp(r'\s+'));
+  final year = int.tryParse(vehicle.modelYear.trim());
+  String? model;
+  if (parts.length >= 2) {
+    final firstMatchesBrand =
+        make.isNotEmpty && parts.first.toLowerCase() == make.toLowerCase();
+    final candidate = firstMatchesBrand ? parts[1] : parts.first;
+    if (!RegExp(r'^\d{4}$').hasMatch(candidate)) {
+      model = candidate;
+    }
+  } else if (parts.length == 1 && !RegExp(r'^\d{4}$').hasMatch(parts.first)) {
+    model = parts.first;
+  }
+
+  final map = <String, dynamic>{
+    if (make.isNotEmpty) 'make': make,
+    if (model != null && model.isNotEmpty) 'model': model,
+    if (year != null) 'year': year,
   };
+  return map.isEmpty ? null : map;
 }

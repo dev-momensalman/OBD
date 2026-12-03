@@ -9,7 +9,9 @@ class AiAnalyzeResponse extends Equatable {
   final List<String> nextSteps;
   final String? safetyWarning;
   final String? limitations;
-  final double confidenceScore;
+  final double? confidenceScore;
+  final double? minCostUsd;
+  final double? maxCostUsd;
   final DtcSeverity? severityOverride;
   final String provider;
 
@@ -19,7 +21,9 @@ class AiAnalyzeResponse extends Equatable {
     required this.nextSteps,
     this.safetyWarning,
     this.limitations,
-    required this.confidenceScore,
+    this.confidenceScore,
+    this.minCostUsd,
+    this.maxCostUsd,
     this.severityOverride,
     this.provider = 'hybrid-ai',
   });
@@ -32,6 +36,8 @@ class AiAnalyzeResponse extends Equatable {
         safetyWarning,
         limitations,
         confidenceScore,
+        minCostUsd,
+        maxCostUsd,
         severityOverride,
         provider,
       ];

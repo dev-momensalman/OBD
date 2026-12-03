@@ -30,6 +30,7 @@ class DashboardState extends Equatable {
 
   DashboardState copyWith({
     TelemetrySnapshot? telemetry,
+    bool clearTelemetry = false,
     ConnectionStatus? connectionStatus,
     bool? isSimulatedMode,
     ScanStatus? scanStatus,
@@ -40,7 +41,7 @@ class DashboardState extends Equatable {
     Duration? sessionDuration,
   }) {
     return DashboardState(
-      telemetry: telemetry ?? this.telemetry,
+      telemetry: clearTelemetry ? null : (telemetry ?? this.telemetry),
       connectionStatus: connectionStatus ?? this.connectionStatus,
       isSimulatedMode: isSimulatedMode ?? this.isSimulatedMode,
       scanStatus: scanStatus ?? this.scanStatus,

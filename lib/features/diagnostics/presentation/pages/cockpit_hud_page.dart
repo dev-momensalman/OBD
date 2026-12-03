@@ -55,10 +55,10 @@ class _CockpitHudPageState extends State<CockpitHudPage> {
             child: BlocBuilder<DashboardCubit, DashboardState>(
               builder: (context, state) {
                 final telemetry = state.telemetry;
-                final speed = telemetry?.vehicleSpeedKmH ?? 0.0;
-                final rpm = telemetry?.engineRpm.toInt() ?? 780;
-                final coolant = telemetry?.coolantTempC ?? 96.0;
-                final voltage = telemetry?.batteryVoltage ?? 13.8;
+                final speed = telemetry?.vehicleSpeedKmH;
+                final rpm = telemetry?.engineRpm?.toInt();
+                final coolant = telemetry?.coolantTempC;
+                final voltage = telemetry?.batteryVoltage;
                 final dtcCount = state.latestReport?.dtcs.length ?? 0;
 
                 return Column(

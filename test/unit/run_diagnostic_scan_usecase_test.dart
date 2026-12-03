@@ -59,6 +59,57 @@ class _OverheatObdRepository implements IObdRepository {
 
   @override
   void setSimulationScenario(String key) {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _InsufficientEvidenceObdRepository implements IObdRepository {
+  @override
+  Stream<ConnectionStatus> get connectionStatusStream => const Stream.empty();
+
+  @override
+  Stream<TelemetrySnapshot> streamLiveTelemetry() => const Stream.empty();
+
+  @override
+  Future<Result<List<DtcFault>, Failure>> scanActiveFaultCodes() async =>
+      const Success([]);
+
+  @override
+  Future<Result<MeasuredEvidence, Failure>> getMeasuredEvidence(
+    List<String> detectedDtcs,
+  ) async =>
+      Success(
+        MeasuredEvidence(
+          detectedDtcs: const [],
+          measuredAt: DateTime.now(),
+        ),
+      );
+
+  @override
+  Future<Result<void, Failure>> toggleConnection({
+    required bool usePhysicalBle,
+  }) async =>
+      const Success(null);
+
+  @override
+  Future<Result<List<BleDiscoveredDevice>, Failure>> scanForBleAdapters() async =>
+      const Success([]);
+
+  @override
+  void setPreferredBleDeviceId(String deviceId) {}
+
+  @override
+  String get activeSimulationScenarioKey => AiScenario.defaultKey;
+
+  @override
+  List<AiScenario> get availableSimulationScenarios => const [];
+
+  @override
+  void setSimulationScenario(String key) {}
+
+  @override
+  Future<void> dispose() async {}
 }
 
 void main() {
@@ -90,7 +141,7 @@ void main() {
         expect(report, isNotNull);
         expect(report!.dtcs.length, 2);
         expect(report.overallSeverity, DtcSeverity.warning);
-        expect(report.vehicleHealthScore, 76);
+        expect(report.vehicleHealthScore, 82);
         expect(report.isAiAvailable, isFalse);
         expect(report.rankedCauses, isEmpty);
         expect(report.diagnosisSource, contains('Offline ECU Scan'));
@@ -122,8 +173,11 @@ void main() {
         expect(result.isSuccess, isTrue);
         final report = result.dataOrNull!;
         expect(report.overallSeverity, DtcSeverity.critical);
-        expect(report.vehicleHealthScore, 45);
+        expect(report.vehicleHealthScore, 55);
         expect(report.isAiAvailable, isFalse);
+        expect(report.confidenceScore, isNull);
+        expect(report.minCostUsd, isNull);
+        expect(report.maxCostUsd, isNull);
         expect(report.rankedCauses, isEmpty);
         expect(report.safetyWarning, isNotNull);
         expect(report.plainLanguageExplanation, isNot(contains('nominal')));
@@ -135,7 +189,25 @@ void main() {
     );
 
     test(
-      'merges live TelemetrySnapshot into MeasuredEvidence during scan',
+      'returns unknown severity and null score when sensors and DTCs are missing',
+      () async {
+        final blindUseCase = RunDiagnosticScanUseCase(
+          repository: _InsufficientEvidenceObdRepository(),
+          ruleEngine: const RuleEngine(),
+        );
+
+        final result = await blindUseCase();
+        expect(result.isSuccess, isTrue);
+        final report = result.dataOrNull!;
+        expect(report.hasSufficientEvidence, isFalse);
+        expect(report.overallSeverity, DtcSeverity.unknown);
+        expect(report.vehicleHealthScore, isNull);
+        expect(report.confidenceScore, isNull);
+      },
+    );
+
+    test(
+      'merges fresh live TelemetrySnapshot and ignores stale snapshot',
       () async {
         final live = TelemetrySnapshot(
           engineRpm: 3450,
@@ -143,7 +215,7 @@ void main() {
           coolantTempC: 109,
           batteryVoltage: 13.5,
           engineLoadPercent: 62,
-          timestamp: DateTime(2026, 11, 30, 12, 0),
+          timestamp: DateTime.now(),
         );
 
         final result = await useCase(liveSnapshot: live);
@@ -152,6 +224,14 @@ void main() {
         expect(report.measuredEvidence.engineRpm, 3450);
         expect(report.measuredEvidence.vehicleSpeedKmH, 92);
         expect(report.measuredEvidence.coolantTempC, 109);
+
+        final stale = TelemetrySnapshot(
+          engineRpm: 9999,
+          coolantTempC: 140,
+          timestamp: DateTime(2020, 1, 1),
+        );
+        final staleResult = await useCase(liveSnapshot: stale);
+        expect(staleResult.dataOrNull!.measuredEvidence.engineRpm, isNot(9999));
       },
     );
   });

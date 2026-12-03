@@ -56,9 +56,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final sp = await SharedPreferences.getInstance();
       final prefs = AppPreferences(sp);
-      final repo = ProfileRepositoryImpl(MockProfileRemoteDataSource());
+      final repo = ProfileRepositoryImpl(
+        MockProfileRemoteDataSource(),
+        preferences: prefs,
+      );
 
-      final cubit1 = ProfileCubit(repo, preferences: prefs);
+      final cubit1 = ProfileCubit(repo);
       await cubit1.updateProfile(
         firstName: 'Ahmed',
         lastName: 'Ali',
@@ -66,7 +69,7 @@ void main() {
       );
       await cubit1.close();
 
-      final cubit2 = ProfileCubit(repo, preferences: prefs);
+      final cubit2 = ProfileCubit(repo);
       await cubit2.fetchProfile();
       expect(cubit2.state, isA<ProfileLoaded>());
       final loaded = cubit2.state as ProfileLoaded;
@@ -82,9 +85,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final sp = await SharedPreferences.getInstance();
       final prefs = AppPreferences(sp);
-      final repo = HistoryRepositoryImpl(MockHistoryRemoteDataSource());
+      final repo = HistoryRepositoryImpl(
+        MockHistoryRemoteDataSource(),
+        preferences: prefs,
+      );
 
-      final cubit1 = HistoryCubit(repo, preferences: prefs);
+      final cubit1 = HistoryCubit(repo);
       cubit1.recordScanReport(
         DiagnosticReport(
           id: 'scan_persist_1',
@@ -116,7 +122,7 @@ void main() {
       );
       await cubit1.close();
 
-      final cubit2 = HistoryCubit(repo, preferences: prefs);
+      final cubit2 = HistoryCubit(repo);
       await cubit2.fetchHistory();
       final loaded = cubit2.state as HistoryLoaded;
       expect(loaded.logs.any((l) => l.id == 'scan_persist_1'), isTrue);

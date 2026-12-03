@@ -3,89 +3,177 @@ import 'dart:convert';
 import 'dart:developer' as dev;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:obd_vision/core/constants/obd_constants.dart';
+import 'package:obd_vision/core/errors/exceptions.dart';
 import '../../domain/entities/ble_discovered_device.dart';
 import '../../domain/entities/connection_status.dart';
 import '../../domain/entities/dtc_fault.dart';
+import '../../domain/entities/telemetry_snapshot.dart';
 import '../models/dtc_fault_model.dart';
 import '../models/measured_evidence_model.dart';
 import '../models/telemetry_snapshot_model.dart';
 
 export '../../domain/entities/ble_discovered_device.dart';
 
-/// Incremental UTF-8 / newline-delimited JSON parser handling fragmented
-/// 20-byte BLE MTU notification chunks cleanly without dropping partial frames.
+/// Incremental byte-level UTF-8 / newline-delimited JSON parser.
+///
+/// Buffers raw bytes so multi-byte UTF-8 characters split across 20-byte BLE
+/// MTU notification packets decode losslessly, and processes every complete
+/// newline-delimited frame before applying buffer overflow truncation.
 class Esp32BleFrameParser {
-  final StringBuffer _buffer = StringBuffer();
+  final List<int> _byteBuffer = <int>[];
   static const int _maxBufferLength = 8192;
 
   List<Map<String, dynamic>> feedBytes(List<int> bytes) {
     if (bytes.isEmpty) return const [];
-    final text = utf8.decode(bytes, allowMalformed: true);
-    return feedChunk(text);
+    _byteBuffer.addAll(bytes);
+
+    final decoded = <Map<String, dynamic>>[];
+    var start = 0;
+    var lastNewlineIndex = -1;
+
+    for (var i = 0; i < _byteBuffer.length; i++) {
+      if (_byteBuffer[i] == 0x0A) {
+        // '\n'
+        var end = i;
+        if (end > start && _byteBuffer[end - 1] == 0x0D) {
+          // Strip '\r' in CRLF frames
+          end--;
+        }
+        final lineBytes = _byteBuffer.sublist(start, end);
+        lastNewlineIndex = i;
+        start = i + 1;
+
+        if (lineBytes.length > _maxBufferLength) {
+          dev.log(
+            'Dropping oversized BLE JSON frame (${lineBytes.length} bytes)',
+            name: 'Esp32BleFrameParser',
+          );
+          continue;
+        }
+
+        final line = utf8.decode(lineBytes, allowMalformed: true).trim();
+        if (line.isEmpty) continue;
+
+        try {
+          final json = jsonDecode(line);
+          if (json is Map<String, dynamic>) {
+            decoded.add(json);
+          } else if (json is Map) {
+            decoded.add(Map<String, dynamic>.from(json));
+          } else {
+            dev.log(
+              'Ignoring non-object BLE JSON payload: ${json.runtimeType}',
+              name: 'Esp32BleFrameParser',
+            );
+          }
+        } catch (e) {
+          dev.log(
+            'Skipping malformed BLE JSON frame: $e',
+            name: 'Esp32BleFrameParser',
+          );
+        }
+      }
+    }
+
+    if (lastNewlineIndex != -1) {
+      _byteBuffer.removeRange(0, lastNewlineIndex + 1);
+    }
+
+    // Apply cap only to the remaining unterminated tail fragment so valid
+    // complete frames in a multi-frame burst are never discarded.
+    if (_byteBuffer.length > _maxBufferLength) {
+      dev.log(
+        'Clearing oversized unterminated BLE buffer tail (${_byteBuffer.length} bytes)',
+        name: 'Esp32BleFrameParser',
+      );
+      _byteBuffer.clear();
+    }
+
+    return decoded;
   }
 
   List<Map<String, dynamic>> feedChunk(String chunk) {
     if (chunk.isEmpty) return const [];
-    _buffer.write(chunk);
-    if (_buffer.length > _maxBufferLength) {
-      // Prevent unbounded growth on malformed streams while retaining tail.
-      final tail = _buffer.toString();
-      _buffer.clear();
-      final lastNewline = tail.lastIndexOf('\n');
-      if (lastNewline == -1) return const [];
-      _buffer.write(tail.substring(lastNewline + 1));
-    }
-
-    final raw = _buffer.toString();
-    final lines = raw.split('\n');
-    if (lines.length <= 1) return const [];
-
-    _buffer.clear();
-    _buffer.write(lines.last);
-
-    final decoded = <Map<String, dynamic>>[];
-    for (var i = 0; i < lines.length - 1; i++) {
-      final line = lines[i].trim();
-      if (line.isEmpty) continue;
-      try {
-        final json = jsonDecode(line);
-        if (json is Map<String, dynamic>) {
-          decoded.add(json);
-        } else if (json is Map) {
-          decoded.add(Map<String, dynamic>.from(json));
-        }
-      } catch (e) {
-        dev.log(
-          'Skipping malformed BLE JSON frame: $e',
-          name: 'Esp32BleFrameParser',
-        );
-      }
-    }
-    return decoded;
+    return feedBytes(utf8.encode(chunk));
   }
 
-  void clear() => _buffer.clear();
+  void clear() => _byteBuffer.clear();
 }
 
-/// Pure static decoders mapping ESP32 `0000FFE0` JSON frames to data models.
+/// Pure static decoders mapping ESP32 `0000FFE0` JSON frames to data models
+/// without fabricating synthetic sensor values when fields are missing.
 class Esp32JsonProtocol {
   Esp32JsonProtocol._();
 
-  static TelemetrySnapshotModel parseTelemetryJson(Map<String, dynamic> json) {
-    final rpm = _numOr(json['rpm'] ?? json['engine_rpm'], 0.0).toDouble();
-    final speed = _numOr(json['speed'] ?? json['vehicle_speed'], 0.0).toDouble();
-    final coolant = _numOr(
+  static const Set<String> _telemetryFrameTypes = {'live_data', 'telemetry', 'status'};
+
+  static const Map<String, DtcSeverity> _knownDtcSeverityCatalog = {
+    // Critical powertrain, thermal, oil pressure & network loss faults
+    'P0217': DtcSeverity.critical, // Engine Coolant Over Temperature
+    'P0218': DtcSeverity.critical, // Transmission Fluid Over Temperature
+    'P0219': DtcSeverity.critical, // Engine Overspeed Condition
+    'P0300': DtcSeverity.critical, // Random/Multiple Cylinder Misfire
+    'P0524': DtcSeverity.critical, // Engine Oil Pressure Too Low
+    'P0562': DtcSeverity.critical, // System Voltage Low
+    'U0100': DtcSeverity.critical, // Lost Communication With ECM/PCM
+    'U0101': DtcSeverity.critical, // Lost Communication With TCM
+    // Warning drivetrain, fuel, ignition & emission faults
+    'P0101': DtcSeverity.warning,
+    'P0113': DtcSeverity.warning,
+    'P0128': DtcSeverity.warning,
+    'P0133': DtcSeverity.warning,
+    'P0171': DtcSeverity.warning,
+    'P0172': DtcSeverity.warning,
+    'P0174': DtcSeverity.warning,
+    'P0175': DtcSeverity.warning,
+    'P0301': DtcSeverity.warning,
+    'P0302': DtcSeverity.warning,
+    'P0303': DtcSeverity.warning,
+    'P0304': DtcSeverity.warning,
+    'P0305': DtcSeverity.warning,
+    'P0306': DtcSeverity.warning,
+    'P0401': DtcSeverity.warning,
+    'P0420': DtcSeverity.warning,
+    'P0500': DtcSeverity.warning,
+    'P0505': DtcSeverity.warning,
+    // Minor / info emissions faults
+    'P0442': DtcSeverity.info, // EVAP Small Leak
+    'P0456': DtcSeverity.info, // EVAP Very Small Leak
+  };
+
+  /// Parses a telemetry JSON frame when valid numeric sensor readings exist.
+  /// Returns `null` for non-telemetry control/ack/error frames or empty frames.
+  static TelemetrySnapshotModel? tryParseTelemetryJson(
+    Map<String, dynamic> json,
+  ) {
+    final type = json['type']?.toString().trim().toLowerCase();
+    if (type != null && type.isNotEmpty && !_telemetryFrameTypes.contains(type)) {
+      return null;
+    }
+
+    final rpm = _numOrNullable(json['rpm'] ?? json['engine_rpm']);
+    final speed = _numOrNullable(json['speed'] ?? json['vehicle_speed']);
+    final coolant = _numOrNullable(
       json['coolant_temp'] ?? json['ect'] ?? json['coolant'],
-      90.0,
-    ).toDouble();
-    final voltage = _numOr(
-      json['battery_v'] ?? json['voltage'],
-      13.8,
-    ).toDouble();
-    final load = _numOr(
-      json['engine_load'] ?? json['load'],
-      20.0,
-    ).toDouble();
+    );
+    final voltage = _numOrNullable(json['battery_v'] ?? json['voltage']);
+    final load = _numOrNullable(json['engine_load'] ?? json['load']);
+    final stft = _numOrNullable(json['stft_b1'] ?? json['stft']);
+    final ltft = _numOrNullable(json['ltft_b1'] ?? json['ltft']);
+    final throttle = _numOrNullable(json['throttle'] ?? json['tps']);
+    final mapKpa = _numOrNullable(json['map_kpa'] ?? json['map']);
+
+    final hasAnyReading = rpm != null ||
+        speed != null ||
+        coolant != null ||
+        voltage != null ||
+        load != null ||
+        stft != null ||
+        ltft != null ||
+        throttle != null ||
+        mapKpa != null;
+
+    if (!hasAnyReading) return null;
 
     return TelemetrySnapshotModel(
       engineRpm: rpm,
@@ -93,13 +181,36 @@ class Esp32JsonProtocol {
       coolantTempC: coolant,
       batteryVoltage: voltage,
       engineLoadPercent: load,
+      shortTermFuelTrimPercent: stft,
+      longTermFuelTrimPercent: ltft,
+      throttlePositionPercent: throttle,
+      mapKpa: mapKpa,
       timestamp: DateTime.now(),
+      source: TelemetrySource.physicalBle,
     );
   }
 
+  /// Preserves direct caller ergonomics while leaving absent PIDs as `null`.
+  static TelemetrySnapshotModel parseTelemetryJson(Map<String, dynamic> json) {
+    return tryParseTelemetryJson(json) ??
+        TelemetrySnapshotModel(
+          timestamp: DateTime.now(),
+          source: TelemetrySource.physicalBle,
+        );
+  }
+
   static List<DtcFaultModel> parseDtcsJson(Map<String, dynamic> json) {
+    if (!json.containsKey('dtcs') && !json.containsKey('codes')) {
+      throw const ObdProtocolException(
+        'Missing dtcs/codes array in ESP32 DTC response',
+      );
+    }
     final raw = json['dtcs'] ?? json['codes'];
-    if (raw is! List) return const [];
+    if (raw is! List) {
+      throw ObdProtocolException(
+        'Invalid dtcs payload type (${raw.runtimeType}) in ESP32 response',
+      );
+    }
 
     final parsed = <DtcFaultModel>[];
     for (final entry in raw) {
@@ -163,15 +274,16 @@ class Esp32JsonProtocol {
     );
   }
 
-  static num _numOr(dynamic value, num fallback) {
-    if (value is num) return value;
-    if (value is String) return num.tryParse(value) ?? fallback;
-    return fallback;
-  }
-
   static double? _numOrNullable(dynamic value) {
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value);
+    if (value == null || value is bool) return null;
+    if (value is num) {
+      final d = value.toDouble();
+      return d.isFinite ? d : null;
+    }
+    if (value is String) {
+      final parsed = double.tryParse(value.trim());
+      return (parsed != null && parsed.isFinite) ? parsed : null;
+    }
     return null;
   }
 
@@ -191,20 +303,121 @@ class Esp32JsonProtocol {
   }
 
   static DtcSeverity _inferSeverityFromCode(String code) {
-    if (code == 'P0217') return DtcSeverity.critical;
-    return DtcSeverity.warning;
+    return _knownDtcSeverityCatalog[code] ?? DtcSeverity.unknown;
+  }
+}
+
+/// Serializes BLE command requests, enforces strict response matching,
+/// fails timed-out operations explicitly, and aborts pending commands on disconnect.
+class BleCommandCoordinator {
+  Future<void> _queueTail = Future<void>.value();
+  Completer<Map<String, dynamic>>? _pendingCompleter;
+  String? _pendingCmdName;
+  int? _pendingReqId;
+  int _nextReqId = 1;
+
+  bool get hasPendingCommand =>
+      _pendingCompleter != null && !_pendingCompleter!.isCompleted;
+
+  Future<Map<String, dynamic>> send({
+    required String cmd,
+    Map<String, dynamic>? params,
+    required Future<void> Function(List<int> bytes) writeBytes,
+    Duration timeout = const Duration(seconds: 4),
+  }) {
+    final completer = Completer<Map<String, dynamic>>();
+    _queueTail = _queueTail.catchError((_) {}).then((_) async {
+      final reqId = _nextReqId++;
+      final inFlight = Completer<Map<String, dynamic>>();
+      _pendingCmdName = cmd;
+      _pendingReqId = reqId;
+      _pendingCompleter = inFlight;
+
+      final payloadMap = <String, dynamic>{
+        'cmd': cmd,
+        'req_id': reqId,
+        if (params != null) ...params,
+      };
+      final bytes = utf8.encode('${jsonEncode(payloadMap)}\n');
+
+      try {
+        await writeBytes(bytes);
+        final response = await inFlight.future.timeout(
+          timeout,
+          onTimeout: () => throw BleCommandTimeoutException(cmd, timeout),
+        );
+        if (!completer.isCompleted) {
+          completer.complete(response);
+        }
+      } catch (e, st) {
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
+        }
+      } finally {
+        if (identical(_pendingCompleter, inFlight)) {
+          _pendingCompleter = null;
+          _pendingCmdName = null;
+          _pendingReqId = null;
+        }
+      }
+    });
+
+    return completer.future;
+  }
+
+  /// Validates an incoming CMD frame against the currently active request.
+  /// Returns `true` when matched and completed, `false` when ignored.
+  bool handleIncomingFrame(Map<String, dynamic> frame) {
+    final inFlight = _pendingCompleter;
+    final expectedCmd = _pendingCmdName;
+    if (inFlight == null || inFlight.isCompleted || expectedCmd == null) {
+      return false;
+    }
+
+    final respCmd = frame['cmd'] is String ? (frame['cmd'] as String).trim() : null;
+    if (respCmd == null || respCmd.isEmpty || respCmd != expectedCmd) {
+      return false;
+    }
+
+    final respReqId = frame['req_id'];
+    if (respReqId is int && _pendingReqId != null && respReqId != _pendingReqId) {
+      return false;
+    }
+
+    if (frame['ok'] == false) {
+      final msg = frame['error']?.toString() ?? 'ESP32 command "$expectedCmd" failed';
+      inFlight.completeError(ObdProtocolException(msg));
+      return true;
+    }
+
+    inFlight.complete(frame);
+    return true;
+  }
+
+  void abortPending(Object error, [StackTrace? stackTrace]) {
+    final inFlight = _pendingCompleter;
+    if (inFlight != null && !inFlight.isCompleted) {
+      inFlight.completeError(error, stackTrace);
+    }
+    _pendingCompleter = null;
+    _pendingCmdName = null;
+    _pendingReqId = null;
   }
 }
 
 /// Real ESP32 BLE OBD-II transport over GATT Service `0000FFE0`
 /// (`FFE1` TX Notify, `FFE2` RX Write, `FFE3` CMD Write+Notify).
 class BleObdDataSource {
+  static const Duration defaultMaxTelemetryAge = Duration(seconds: 5);
+
+  final Duration maxTelemetryAge;
   final _telemetryController =
       StreamController<TelemetrySnapshotModel>.broadcast();
   final _connectionController =
       StreamController<ConnectionStatus>.broadcast();
   final _txParser = Esp32BleFrameParser();
   final _cmdParser = Esp32BleFrameParser();
+  final _commandCoordinator = BleCommandCoordinator();
 
   ConnectionStatus _status = ConnectionStatus.disconnected;
   BluetoothDevice? _device;
@@ -218,8 +431,10 @@ class BleObdDataSource {
   String? _preferredRemoteId;
   TelemetrySnapshotModel? _latestTelemetry;
   Map<String, dynamic> _latestRawJson = const {};
-  Completer<Map<String, dynamic>>? _pendingCmdCompleter;
-  String? _pendingCmdName;
+  int _connectionGeneration = 0;
+  int? _latestTelemetryGeneration;
+
+  BleObdDataSource({this.maxTelemetryAge = defaultMaxTelemetryAge});
 
   Stream<TelemetrySnapshotModel> get telemetryStream =>
       _telemetryController.stream;
@@ -244,6 +459,12 @@ class BleObdDataSource {
     }
   }
 
+  void _invalidateTelemetryCache() {
+    _latestTelemetry = null;
+    _latestRawJson = const {};
+    _latestTelemetryGeneration = null;
+  }
+
   Future<List<BleDiscoveredDevice>> scanForAdapters({
     Duration timeout = const Duration(seconds: 5),
   }) async {
@@ -252,7 +473,7 @@ class BleObdDataSource {
       onTimeout: () => BluetoothAdapterState.unknown,
     );
     if (adapterState != BluetoothAdapterState.on) {
-      throw Exception('Bluetooth adapter is turned off or unavailable');
+      throw const ObdProtocolException('Bluetooth adapter is turned off or unavailable');
     }
 
     final found = <String, BleDiscoveredDevice>{};
@@ -261,17 +482,22 @@ class BleObdDataSource {
         final name = r.device.platformName.isNotEmpty
             ? r.device.platformName
             : r.advertisementData.advName;
+        final upperName = name.toUpperCase();
         final hasObdUuid = r.advertisementData.serviceUuids.any(
           (u) => u.str.toLowerCase().contains('ffe0'),
         );
-        final matchesName = name.toUpperCase().contains('OBD') ||
-            name.toUpperCase().contains('ESP32') ||
-            name.toUpperCase().contains('ELM');
-        if (hasObdUuid || matchesName || name.isNotEmpty) {
+        final matchesKnownAdapterName = upperName.contains('OBD') ||
+            upperName.contains('ESP32') ||
+            upperName.contains('ELM') ||
+            upperName.contains('VEEPEAK') ||
+            upperName.contains('VGATE') ||
+            upperName.contains('KONNWEI');
+        if (hasObdUuid || matchesKnownAdapterName) {
           found[r.device.remoteId.str] = BleDiscoveredDevice(
             id: r.device.remoteId.str,
             name: name.isNotEmpty ? name : r.device.remoteId.str,
             rssi: r.rssi,
+            isVerifiedObdAdapter: hasObdUuid,
           );
         }
       }
@@ -286,12 +512,19 @@ class BleObdDataSource {
     }
 
     final list = found.values.toList()
-      ..sort((a, b) => b.rssi.compareTo(a.rssi));
+      ..sort((a, b) {
+        if (a.isVerifiedObdAdapter != b.isVerifiedObdAdapter) {
+          return a.isVerifiedObdAdapter ? -1 : 1;
+        }
+        return b.rssi.compareTo(a.rssi);
+      });
     return list;
   }
 
   Future<void> connectToAdapter({String? remoteId}) async {
     final targetId = remoteId ?? _preferredRemoteId;
+    _connectionGeneration++;
+    _invalidateTelemetryCache();
     _emitStatus(ConnectionStatus.connecting);
 
     try {
@@ -303,7 +536,7 @@ class BleObdDataSource {
           timeout: const Duration(seconds: 4),
         );
         if (scanned.isEmpty) {
-          throw Exception(
+          throw const ObdProtocolException(
             'No ESP32 OBD-II adapter advertising service 0000FFE0 was found.',
           );
         }
@@ -323,6 +556,9 @@ class BleObdDataSource {
       _connStateSub = device.connectionState.listen((connState) {
         if (connState == BluetoothConnectionState.disconnected &&
             _status != ConnectionStatus.disconnected) {
+          _connectionGeneration++;
+          _invalidateTelemetryCache();
+          _commandCoordinator.abortPending(const BleDisconnectedException());
           _emitStatus(ConnectionStatus.disconnected);
         }
       });
@@ -337,7 +573,7 @@ class BleObdDataSource {
         }
       }
       if (obdService == null) {
-        throw Exception(
+        throw ObdProtocolException(
           'BLE service 0000FFE0 not exposed by ${device.remoteId.str}',
         );
       }
@@ -353,11 +589,16 @@ class BleObdDataSource {
         }
       }
 
-      if (_txChar != null) {
-        await _txChar!.setNotifyValue(true);
-        await _txSub?.cancel();
-        _txSub = _txChar!.onValueReceived.listen(_handleTxBytes);
+      if (_txChar == null || (_cmdChar == null && _rxChar == null)) {
+        throw const ObdProtocolException(
+          'ESP32 BLE service 0000FFE0 missing required TX/CMD characteristics (FFE1 + FFE3/FFE2)',
+        );
       }
+
+      await _txChar!.setNotifyValue(true);
+      await _txSub?.cancel();
+      _txSub = _txChar!.onValueReceived.listen(_handleTxBytes);
+
       if (_cmdChar != null) {
         await _cmdChar!.setNotifyValue(true);
         await _cmdSub?.cancel();
@@ -380,9 +621,11 @@ class BleObdDataSource {
   void _handleTxBytes(List<int> bytes) {
     final frames = _txParser.feedBytes(bytes);
     for (final frame in frames) {
+      final snapshot = Esp32JsonProtocol.tryParseTelemetryJson(frame);
+      if (snapshot == null) continue;
       _latestRawJson = frame;
-      final snapshot = Esp32JsonProtocol.parseTelemetryJson(frame);
       _latestTelemetry = snapshot;
+      _latestTelemetryGeneration = _connectionGeneration;
       if (!_telemetryController.isClosed) {
         _telemetryController.add(snapshot);
       }
@@ -392,15 +635,7 @@ class BleObdDataSource {
   void _handleCmdBytes(List<int> bytes) {
     final frames = _cmdParser.feedBytes(bytes);
     for (final frame in frames) {
-      final completer = _pendingCmdCompleter;
-      if (completer != null && !completer.isCompleted) {
-        final respCmd = frame['cmd'] as String?;
-        if (respCmd == null ||
-            _pendingCmdName == null ||
-            respCmd == _pendingCmdName) {
-          completer.complete(frame);
-        }
-      }
+      _commandCoordinator.handleIncomingFrame(frame);
     }
   }
 
@@ -411,30 +646,16 @@ class BleObdDataSource {
   }) async {
     final writeChar = _cmdChar ?? _rxChar;
     if (writeChar == null) {
-      throw Exception('ESP32 BLE command characteristic (FFE3/FFE2) unavailable');
+      throw const BleDisconnectedException(
+        'ESP32 BLE command characteristic (FFE3/FFE2) unavailable',
+      );
     }
 
-    final payloadMap = <String, dynamic>{
-      'cmd': cmd,
-      if (params != null) ...params,
-    };
-    final bytes = utf8.encode('${jsonEncode(payloadMap)}\n');
-
-    final completer = Completer<Map<String, dynamic>>();
-    _pendingCmdName = cmd;
-    _pendingCmdCompleter = completer;
-
-    await writeChar.write(bytes, withoutResponse: false);
-
-    return completer.future.timeout(
-      timeout,
-      onTimeout: () {
-        if (_pendingCmdCompleter == completer) {
-          _pendingCmdCompleter = null;
-          _pendingCmdName = null;
-        }
-        return <String, dynamic>{'cmd': cmd, 'ok': true};
-      },
+    return _commandCoordinator.send(
+      cmd: cmd,
+      params: params,
+      timeout: timeout,
+      writeBytes: (bytes) => writeChar.write(bytes, withoutResponse: false),
     );
   }
 
@@ -443,29 +664,54 @@ class BleObdDataSource {
     return Esp32JsonProtocol.parseDtcsJson(response);
   }
 
+  bool _isLatestTelemetryFresh() {
+    final latest = _latestTelemetry;
+    if (latest == null) return false;
+    if (_status != ConnectionStatus.connected) return false;
+    if (_latestTelemetryGeneration != _connectionGeneration) return false;
+    return DateTime.now().difference(latest.timestamp) <= maxTelemetryAge;
+  }
+
   Future<MeasuredEvidenceModel> fetchMeasuredEvidence(
     List<String> detectedDtcs,
   ) async {
-    final latest = _latestTelemetry;
-    if (latest != null && _latestRawJson.isNotEmpty) {
+    if (_isLatestTelemetryFresh() && _latestRawJson.isNotEmpty) {
       return Esp32JsonProtocol.parseEvidenceJson(_latestRawJson, detectedDtcs);
     }
-    final statusJson = await sendCommand(ObdConstants.bleCmdStatus);
-    if (statusJson.containsKey('rpm') ||
-        statusJson.containsKey('coolant_temp') ||
-        statusJson.containsKey('battery_v')) {
-      return Esp32JsonProtocol.parseEvidenceJson(statusJson, detectedDtcs);
+    if (_status != ConnectionStatus.connected) {
+      throw const BleDisconnectedException(
+        'Cannot query OBD evidence while BLE adapter is disconnected',
+      );
     }
+
+    final statusJson = await sendCommand(ObdConstants.bleCmdStatus);
+    final parsed = Esp32JsonProtocol.parseEvidenceJson(statusJson, detectedDtcs);
+    if (parsed.coolantTempC != null ||
+        parsed.batteryVoltage != null ||
+        parsed.engineRpm != null ||
+        parsed.vehicleSpeedKmH != null ||
+        parsed.engineLoadPercent != null) {
+      return parsed;
+    }
+
+    if (_isLatestTelemetryFresh()) {
+      final latest = _latestTelemetry!;
+      return MeasuredEvidenceModel(
+        detectedDtcs: detectedDtcs,
+        coolantTempC: latest.coolantTempC,
+        batteryVoltage: latest.batteryVoltage,
+        engineRpm: latest.engineRpm,
+        vehicleSpeedKmH: latest.vehicleSpeedKmH,
+        engineLoadPercent: latest.engineLoadPercent,
+        shortTermFuelTrimPercent: latest.shortTermFuelTrimPercent,
+        longTermFuelTrimPercent: latest.longTermFuelTrimPercent,
+        measuredAt: latest.timestamp,
+      );
+    }
+
     return MeasuredEvidenceModel(
       detectedDtcs: detectedDtcs,
-      coolantTempC: latest?.coolantTempC,
-      batteryVoltage: latest?.batteryVoltage,
-      engineRpm: latest?.engineRpm,
-      vehicleSpeedKmH: latest?.vehicleSpeedKmH,
-      engineLoadPercent: latest?.engineLoadPercent,
-      shortTermFuelTrimPercent: null,
-      longTermFuelTrimPercent: null,
-      measuredAt: latest?.timestamp ?? DateTime.now(),
+      measuredAt: DateTime.now(),
     );
   }
 
@@ -483,6 +729,10 @@ class BleObdDataSource {
       }
     } catch (_) {}
 
+    _connectionGeneration++;
+    _invalidateTelemetryCache();
+    _commandCoordinator.abortPending(const BleDisconnectedException());
+
     await _txSub?.cancel();
     await _cmdSub?.cancel();
     await _connStateSub?.cancel();
@@ -491,8 +741,6 @@ class BleObdDataSource {
     _connStateSub = null;
     _txParser.clear();
     _cmdParser.clear();
-    _pendingCmdCompleter = null;
-    _pendingCmdName = null;
     _txChar = null;
     _rxChar = null;
     _cmdChar = null;
@@ -507,9 +755,13 @@ class BleObdDataSource {
     }
   }
 
-  void dispose() {
-    disconnect(silent: true);
-    _telemetryController.close();
-    _connectionController.close();
+  Future<void> dispose() async {
+    await disconnect(silent: true);
+    if (!_telemetryController.isClosed) {
+      await _telemetryController.close();
+    }
+    if (!_connectionController.isClosed) {
+      await _connectionController.close();
+    }
   }
 }

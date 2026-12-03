@@ -14,8 +14,19 @@ class BluetoothFailure extends Failure {
   const BluetoothFailure(super.message, {super.code});
 }
 
+class ObdTimeoutFailure extends BluetoothFailure {
+  const ObdTimeoutFailure(super.message, {super.code = 'BLE_TIMEOUT'});
+}
+
 class ObdProtocolFailure extends Failure {
   const ObdProtocolFailure(super.message, {super.code});
+}
+
+class InsufficientEvidenceFailure extends Failure {
+  const InsufficientEvidenceFailure(
+    super.message, {
+    super.code = 'INSUFFICIENT_EVIDENCE',
+  });
 }
 
 class AuthFailure extends Failure {

@@ -9,18 +9,19 @@ class DiagnosticReport extends Equatable {
   final List<DtcFault> dtcs;
   final MeasuredEvidence measuredEvidence;
   final DtcSeverity overallSeverity;
-  final int vehicleHealthScore;
+  final int? vehicleHealthScore;
   final String plainLanguageExplanation;
   final List<RankedCause> rankedCauses;
   final String recommendedNextAction;
-  final double confidenceScore;
-  final double minCostUsd;
-  final double maxCostUsd;
+  final double? confidenceScore;
+  final double? minCostUsd;
+  final double? maxCostUsd;
   final String? safetyWarning;
   final String? modelLimitations;
   final List<String> nextSteps;
   final String diagnosisSource;
   final bool isAiAvailable;
+  final bool hasSufficientEvidence;
   final String safetyDisclaimer;
 
   const DiagnosticReport({
@@ -29,18 +30,19 @@ class DiagnosticReport extends Equatable {
     required this.dtcs,
     required this.measuredEvidence,
     required this.overallSeverity,
-    required this.vehicleHealthScore,
+    this.vehicleHealthScore,
     required this.plainLanguageExplanation,
     required this.rankedCauses,
     required this.recommendedNextAction,
-    required this.confidenceScore,
-    required this.minCostUsd,
-    required this.maxCostUsd,
+    this.confidenceScore,
+    this.minCostUsd,
+    this.maxCostUsd,
     this.safetyWarning,
     this.modelLimitations,
     this.nextSteps = const [],
     this.diagnosisSource = 'RuleEngine',
     this.isAiAvailable = false,
+    this.hasSufficientEvidence = true,
     this.safetyDisclaimer =
         'Diagnostic findings are generated based on available OBD-II telemetry and AI inference models. '
         'They constitute probabilistic guidance and must be validated by a certified automotive technician before part replacement.',
@@ -65,6 +67,7 @@ class DiagnosticReport extends Equatable {
         nextSteps,
         diagnosisSource,
         isAiAvailable,
+        hasSufficientEvidence,
         safetyDisclaimer,
       ];
 }

@@ -5,6 +5,7 @@ import 'package:obd_vision/features/diagnostics/domain/entities/ai_scenario.dart
 import 'package:obd_vision/features/diagnostics/domain/entities/dtc_fault.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/measured_evidence.dart';
 import 'package:obd_vision/features/diagnostics/domain/entities/ranked_cause.dart';
+import 'package:obd_vision/features/diagnostics/domain/entities/telemetry_snapshot.dart';
 import 'package:obd_vision/features/diagnostics/domain/repositories/i_ai_diagnostic_gateway.dart';
 import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_scan_usecase.dart';
 import 'package:obd_vision/features/settings/presentation/bloc/settings_cubit.dart';
@@ -30,17 +31,19 @@ class _ChainedContractAiGateway implements IAiDiagnosticGateway {
 
   @override
   Future<AiAnalyzeResponse> analyze({
-    required Map<String, dynamic> vehicle,
+    Map<String, dynamic>? vehicle,
     required List<DtcFault> dtcs,
     required MeasuredEvidence evidence,
+    List<TelemetrySnapshot> recentSamples = const [],
     required String lang,
   }) async {
-    capturedVehicle = Map<String, dynamic>.from(vehicle);
+    capturedVehicle = vehicle != null ? Map<String, dynamic>.from(vehicle) : null;
     capturedLang = lang;
     capturedDtcs = dtcs.map((d) => d.code).toList();
 
     return AiAnalyzeResponse(
-      summary: 'ملخص فحص ذكي لسيارة ${vehicle['make']} ${vehicle['model']} (${vehicle['year']})',
+      summary:
+          'ملخص فحص ذكي لسيارة ${vehicle?['make'] ?? ''} ${vehicle?['model'] ?? ''} (${vehicle?['year'] ?? ''})',
       rankedCauses: const [
         RankedCause(
           cause: 'احتراق غير منتظم في الأسطوانة الأولى',

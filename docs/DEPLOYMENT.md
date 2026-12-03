@@ -13,7 +13,8 @@ The app supports runtime configuration via `--dart-define` / `AppEnv`:
 | `SUPABASE_URL` | `https://euekmlrxktgywjdzclvl.supabase.co` | Supabase Auth, PostgREST & Storage project |
 | `SUPABASE_ANON_KEY` | Supplied via `--dart-define` | Public Supabase client key (protected by RLS) |
 | `AI_ENGINE_BASE_URL` | `https://obd-ai-engine.vercel.app` | Hybrid AI microservice (`/api/health`, `/api/scenarios`, `/api/analyze`) |
-| `USE_MOCK_DATA` | `true` (Simulator) / `false` (Physical BLE + Live Cloud) | Toggles hardware/simulator acquisition |
+| `USE_REAL_AUTH` | `true` (Supabase) / `false` (Mock) | Selects real Supabase Auth/PostgREST vs offline mock datasources |
+| `USE_REAL_AI` | `true` (Vercel AI) / `false` (Offline RuleEngine) | Enables cloud Hybrid AI diagnostic analysis |
 
 ---
 

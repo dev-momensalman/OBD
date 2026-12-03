@@ -24,8 +24,13 @@ DiagnosticReport? resolveDiagnosticReport(
     return reportArg;
   }
   if (historyLog != null) {
-    final severity =
-        historyLog.isWarning ? DtcSeverity.warning : DtcSeverity.healthy;
+    final sevUpper = historyLog.severity.toUpperCase();
+    final severity = switch (sevUpper) {
+      'CRITICAL' => DtcSeverity.critical,
+      'WARNING' => DtcSeverity.warning,
+      'UNKNOWN' => DtcSeverity.unknown,
+      _ => historyLog.isWarning ? DtcSeverity.warning : DtcSeverity.healthy,
+    };
     return DiagnosticReport(
       id: historyLog.id,
       timestamp: DateTime.now(),
@@ -40,20 +45,16 @@ DiagnosticReport? resolveDiagnosticReport(
           )
           .toList(),
       measuredEvidence: MeasuredEvidence(
-        detectedDtcs: const [],
-        coolantTempC: 92,
-        batteryVoltage: 13.8,
-        engineRpm: 780,
+        detectedDtcs: historyLog.detectedDtcs,
         measuredAt: DateTime.now(),
       ),
       overallSeverity: severity,
-      vehicleHealthScore: historyLog.healthScore,
+      vehicleHealthScore:
+          historyLog.healthScore > 0 ? historyLog.healthScore : null,
       plainLanguageExplanation: historyLog.subtitle,
       rankedCauses: const [],
       recommendedNextAction: historyLog.title,
-      confidenceScore: 0.85,
-      minCostUsd: 0,
-      maxCostUsd: 0,
+      hasSufficientEvidence: severity != DtcSeverity.unknown,
     );
   }
   return liveReport;

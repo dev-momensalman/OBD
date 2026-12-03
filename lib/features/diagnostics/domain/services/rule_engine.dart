@@ -5,25 +5,53 @@ class RuleViolation {
   final String ruleName;
   final String description;
   final DtcSeverity severity;
+  final String sourceReference;
 
   const RuleViolation({
     required this.ruleName,
     required this.description,
     required this.severity,
+    this.sourceReference = 'SAE J1979 / OEM Safety Threshold',
   });
 }
 
 class RuleEngine {
+  static const int minCoreReadingsForHealthyVerdict = 2;
+
   const RuleEngine();
 
-  /// Evaluates deterministic automotive rules on physical sensor telemetry
+  /// Returns the number of core physical sensor channels present in [evidence].
+  static int countPresentCoreSensors(MeasuredEvidence evidence) {
+    var count = 0;
+    if (evidence.coolantTempC != null) count++;
+    if (evidence.batteryVoltage != null) count++;
+    if (evidence.engineRpm != null) count++;
+    if (evidence.vehicleSpeedKmH != null) count++;
+    if (evidence.engineLoadPercent != null) count++;
+    return count;
+  }
+
+  /// Evidence completeness gate: prevents declaring a vehicle "Healthy"
+  /// when telemetry readings are missing or unmeasured.
+  static bool hasSufficientEvidence(MeasuredEvidence evidence) {
+    return countPresentCoreSensors(evidence) >= minCoreReadingsForHealthyVerdict;
+  }
+
+  /// Evaluates deterministic automotive rules on physical sensor telemetry.
+  ///
+  /// Threshold provenance:
+  /// - Coolant >= 115°C critical / >= 105°C warning: pressurized 50/50 glycol
+  ///   boil/head-gasket margin above typical 88–98°C thermostat regulation.
+  /// - Voltage < 11.8V while RPM > 600: alternator output below loaded battery
+  ///   resting voltage (~12.6V) indicating charging circuit fault.
+  /// - |LTFT| > 20%: beyond closed-loop stoichiometric adaptation window (±10%).
   List<RuleViolation> evaluate(
     MeasuredEvidence evidence, {
     bool isArabic = false,
   }) {
     final violations = <RuleViolation>[];
 
-    // Rule 1: Critical Engine Overheating (> 115°C)
+    // Rule 1: Critical Engine Overheating (>= 115°C) / Warning (>= 105°C)
     if (evidence.coolantTempC != null && evidence.coolantTempC! >= 115.0) {
       violations.add(RuleViolation(
         ruleName: 'RULE_CRITICAL_OVERHEAT',
@@ -31,6 +59,7 @@ class RuleEngine {
             ? 'حرارة سائل التبريد تجاوزت 115°C. يجب إيقاف المحرك فوراً لتجنب تلف وش السلندر.'
             : 'Engine coolant exceeds 115°C. Immediate shutdown required to prevent head gasket failure.',
         severity: DtcSeverity.critical,
+        sourceReference: 'Coolant Thermal Safety Threshold (>= 115°C)',
       ));
     } else if (evidence.coolantTempC != null && evidence.coolantTempC! >= 105.0) {
       violations.add(RuleViolation(
@@ -39,6 +68,7 @@ class RuleEngine {
             ? 'حرارة سائل التبريد ارتفعت فوق 105°C. يُنصح بفحص مروحة التبريد والثرموستات.'
             : 'Engine coolant elevated above 105°C. Cooling fan or thermostat requires inspection.',
         severity: DtcSeverity.warning,
+        sourceReference: 'Coolant Thermal Warning Threshold (>= 105°C)',
       ));
     }
 
@@ -53,6 +83,7 @@ class RuleEngine {
             ? 'جهد البطارية أقل من 11.8V أثناء دوران المحرك. خلل محتمل في الدينامو أو دائرة الشحن.'
             : 'Battery voltage below 11.8V while engine is running. Charging system / alternator failure.',
         severity: DtcSeverity.warning,
+        sourceReference: 'Alternator Charging Threshold (< 11.8V at RPM > 600)',
       ));
     }
 
@@ -66,9 +97,38 @@ class RuleEngine {
             ? 'تصحيح الوقود طويل المدى تجاوز الحد الطبيعي (±20%). اشتباه في تسريب هواء أو حساس MAF.'
             : 'Fuel trim exceeding stoichiometric adaptation limits (±20%). Probable vacuum leak or MAF failure.',
         severity: DtcSeverity.warning,
+        sourceReference: 'SAE J1979 Fuel Trim Adaptation Limit (±20%)',
       ));
     }
 
     return violations;
+  }
+
+  /// Transparent deterministic health score derived solely from measured
+  /// rule violations and active DTC counts/severities. Returns `null` when
+  /// neither faults nor sufficient telemetry evidence exist.
+  int? computeEvidenceBasedHealthScore({
+    required MeasuredEvidence evidence,
+    required List<DtcFault> dtcs,
+    required List<RuleViolation> violations,
+  }) {
+    if (dtcs.isEmpty && violations.isEmpty && !hasSufficientEvidence(evidence)) {
+      return null;
+    }
+
+    var score = 100;
+    for (final v in violations) {
+      score -= v.severity == DtcSeverity.critical ? 45 : 18;
+    }
+    for (final d in dtcs) {
+      score -= switch (d.severity) {
+        DtcSeverity.critical => 30,
+        DtcSeverity.warning => 12,
+        DtcSeverity.info || DtcSeverity.unknown => 6,
+        DtcSeverity.healthy => 0,
+      };
+    }
+
+    return score.clamp(5, 100);
   }
 }

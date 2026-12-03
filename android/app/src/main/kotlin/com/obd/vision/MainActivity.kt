@@ -1,4 +1,4 @@
-package com.obd.diagnostics.your_flutter_app
+package com.obd.vision
 
 import io.flutter.embedding.android.FlutterActivity
 

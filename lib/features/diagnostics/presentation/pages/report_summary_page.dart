@@ -8,6 +8,7 @@ import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_cubi
 import 'package:obd_vision/features/diagnostics/presentation/bloc/dashboard_state.dart';
 import 'package:obd_vision/features/history/domain/entities/activity_log_entity.dart';
 import '../../domain/entities/diagnostic_report.dart';
+import '../../domain/entities/dtc_fault.dart';
 import '../widgets/report_route_helpers.dart';
 
 /// Authentic Diagnostic Report Summary Screen matching Figma Node 247:553
@@ -34,7 +35,15 @@ class ReportSummaryPage extends StatelessWidget {
     final isOfflineReport = report != null && !report.isAiAvailable;
     final headline = (report != null && report.dtcs.isNotEmpty)
         ? report.dtcs.map((d) => '${d.code} · ${d.description}').join('\n')
-        : (report != null ? l10n.allSystemsNormal : l10n.noScanYetTitle);
+        : (report == null
+            ? l10n.noScanYetTitle
+            : (!report.hasSufficientEvidence
+                ? (context.isArabic
+                    ? 'بيانات الحساسات غير كافية'
+                    : 'Insufficient Telemetry Data')
+                : (report.overallSeverity == DtcSeverity.critical
+                    ? l10n.safetyWarningTitle
+                    : l10n.allSystemsNormal)));
     final explanation =
         report?.plainLanguageExplanation ?? l10n.fallbackExplanation;
     final nextStep = report?.recommendedNextAction ?? l10n.fallbackNextStep;
@@ -166,8 +175,8 @@ class ReportSummaryPage extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        report != null
-                            ? '${report.vehicleHealthScore}/100'
+                        report?.vehicleHealthScore != null
+                            ? '${report!.vehicleHealthScore}/100'
                             : '--',
                         style: GoogleFonts.inter(
                           fontSize: 11,
