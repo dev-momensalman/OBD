@@ -474,5 +474,8 @@
   "scanningBleTitle": "Scanning BLE Adapters...",
   "noBleAdaptersFound": "No ESP32 OBD-II adapter (0000FFE0) detected nearby. Turn on Bluetooth and ignition.",
   "connectedEsp32Msg": "Connected to ESP32 OBD-II adapter",
-  "switchedToSimulatorMsg": "Switched to Simulation Mode"
+  "switchedToSimulatorMsg": "Switched to Simulation Mode",
+  "bookingLocalSavedHeading": "Booking Request Saved",
+  "bookingLocalSyncBadge": "Saved Locally · Pending Server Sync",
+  "bookingLocalSyncNotice": "Saved on your device only. Final center confirmation will occur once the Workshop Booking API is connected."
 }

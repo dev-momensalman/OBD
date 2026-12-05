@@ -13,6 +13,7 @@ class TelemetrySnapshot extends Equatable {
   final double? throttlePositionPercent;
   final double? mapKpa;
   final DateTime timestamp;
+  final bool isTimestampVerified;
   final TelemetrySource source;
 
   const TelemetrySnapshot({
@@ -26,6 +27,7 @@ class TelemetrySnapshot extends Equatable {
     this.throttlePositionPercent,
     this.mapKpa,
     required this.timestamp,
+    this.isTimestampVerified = true,
     this.source = TelemetrySource.unknown,
   });
 
@@ -55,6 +57,7 @@ class TelemetrySnapshot extends Equatable {
         throttlePositionPercent,
         mapKpa,
         timestamp,
+        isTimestampVerified,
         source,
       ];
 }

@@ -1,6 +1,11 @@
 import '../../domain/entities/measured_evidence.dart';
 
 class MeasuredEvidenceModel extends MeasuredEvidence {
+  static final DateTime unverifiedEpoch = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
   const MeasuredEvidenceModel({
     required super.detectedDtcs,
     super.coolantTempC,
@@ -11,6 +16,7 @@ class MeasuredEvidenceModel extends MeasuredEvidence {
     super.shortTermFuelTrimPercent,
     super.longTermFuelTrimPercent,
     required super.measuredAt,
+    super.isTimestampVerified = true,
   });
 
   static double? _toDoubleOrNull(dynamic value) {
@@ -36,9 +42,8 @@ class MeasuredEvidenceModel extends MeasuredEvidence {
         : const <String>[];
 
     final tsRaw = json['measuredAt'];
-    final measuredAt = tsRaw is String
-        ? (DateTime.tryParse(tsRaw) ?? DateTime.now())
-        : DateTime.now();
+    final parsedTs = tsRaw is String ? DateTime.tryParse(tsRaw.trim()) : null;
+    final hasValidTimestamp = parsedTs != null;
 
     return MeasuredEvidenceModel(
       detectedDtcs: dtcs,
@@ -50,7 +55,8 @@ class MeasuredEvidenceModel extends MeasuredEvidence {
       shortTermFuelTrimPercent:
           _toDoubleOrNull(json['shortTermFuelTrimPercent']),
       longTermFuelTrimPercent: _toDoubleOrNull(json['longTermFuelTrimPercent']),
-      measuredAt: measuredAt,
+      measuredAt: parsedTs ?? unverifiedEpoch,
+      isTimestampVerified: hasValidTimestamp,
     );
   }
 
@@ -63,7 +69,8 @@ class MeasuredEvidenceModel extends MeasuredEvidence {
         'engineLoadPercent': engineLoadPercent,
         'shortTermFuelTrimPercent': shortTermFuelTrimPercent,
         'longTermFuelTrimPercent': longTermFuelTrimPercent,
-        'measuredAt': measuredAt.toIso8601String(),
+        if (isTimestampVerified) 'measuredAt': measuredAt.toIso8601String(),
+        'isTimestampVerified': isTimestampVerified,
       };
 
   MeasuredEvidence toEntity() => MeasuredEvidence(
@@ -76,5 +83,6 @@ class MeasuredEvidenceModel extends MeasuredEvidence {
         shortTermFuelTrimPercent: shortTermFuelTrimPercent,
         longTermFuelTrimPercent: longTermFuelTrimPercent,
         measuredAt: measuredAt,
+        isTimestampVerified: isTimestampVerified,
       );
 }

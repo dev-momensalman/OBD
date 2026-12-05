@@ -1,6 +1,11 @@
 import '../../domain/entities/telemetry_snapshot.dart';
 
 class TelemetrySnapshotModel extends TelemetrySnapshot {
+  static final DateTime unverifiedEpoch = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
   const TelemetrySnapshotModel({
     super.engineRpm,
     super.vehicleSpeedKmH,
@@ -12,6 +17,7 @@ class TelemetrySnapshotModel extends TelemetrySnapshot {
     super.throttlePositionPercent,
     super.mapKpa,
     required super.timestamp,
+    super.isTimestampVerified = true,
     super.source = TelemetrySource.unknown,
   });
 
@@ -30,21 +36,33 @@ class TelemetrySnapshotModel extends TelemetrySnapshot {
 
   factory TelemetrySnapshotModel.fromJson(Map<String, dynamic> json) {
     final tsRaw = json['timestamp'];
-    final timestamp = tsRaw is String
-        ? (DateTime.tryParse(tsRaw) ?? DateTime.now())
-        : DateTime.now();
+    final parsedTs = tsRaw is String ? DateTime.tryParse(tsRaw.trim()) : null;
+    final hasValidTimestamp = parsedTs != null;
 
     return TelemetrySnapshotModel(
       engineRpm: _toDoubleOrNull(json['engineRpm'] ?? json['rpm']),
       vehicleSpeedKmH: _toDoubleOrNull(json['vehicleSpeedKmH'] ?? json['speed']),
-      coolantTempC: _toDoubleOrNull(json['coolantTempC'] ?? json['coolant_temp'] ?? json['ect']),
-      batteryVoltage: _toDoubleOrNull(json['batteryVoltage'] ?? json['battery_v'] ?? json['voltage']),
-      engineLoadPercent: _toDoubleOrNull(json['engineLoadPercent'] ?? json['engine_load'] ?? json['load']),
-      shortTermFuelTrimPercent: _toDoubleOrNull(json['shortTermFuelTrimPercent'] ?? json['stft_b1'] ?? json['stft']),
-      longTermFuelTrimPercent: _toDoubleOrNull(json['longTermFuelTrimPercent'] ?? json['ltft_b1'] ?? json['ltft']),
-      throttlePositionPercent: _toDoubleOrNull(json['throttlePositionPercent'] ?? json['throttle']),
+      coolantTempC: _toDoubleOrNull(
+        json['coolantTempC'] ?? json['coolant_temp'] ?? json['ect'],
+      ),
+      batteryVoltage: _toDoubleOrNull(
+        json['batteryVoltage'] ?? json['battery_v'] ?? json['voltage'],
+      ),
+      engineLoadPercent: _toDoubleOrNull(
+        json['engineLoadPercent'] ?? json['engine_load'] ?? json['load'],
+      ),
+      shortTermFuelTrimPercent: _toDoubleOrNull(
+        json['shortTermFuelTrimPercent'] ?? json['stft_b1'] ?? json['stft'],
+      ),
+      longTermFuelTrimPercent: _toDoubleOrNull(
+        json['longTermFuelTrimPercent'] ?? json['ltft_b1'] ?? json['ltft'],
+      ),
+      throttlePositionPercent: _toDoubleOrNull(
+        json['throttlePositionPercent'] ?? json['throttle'],
+      ),
       mapKpa: _toDoubleOrNull(json['mapKpa'] ?? json['map_kpa']),
-      timestamp: timestamp,
+      timestamp: parsedTs ?? unverifiedEpoch,
+      isTimestampVerified: hasValidTimestamp,
     );
   }
 
@@ -61,7 +79,8 @@ class TelemetrySnapshotModel extends TelemetrySnapshot {
         if (throttlePositionPercent != null)
           'throttlePositionPercent': throttlePositionPercent,
         if (mapKpa != null) 'mapKpa': mapKpa,
-        'timestamp': timestamp.toIso8601String(),
+        if (isTimestampVerified) 'timestamp': timestamp.toIso8601String(),
+        'isTimestampVerified': isTimestampVerified,
         'source': source.name,
       };
 
@@ -76,6 +95,7 @@ class TelemetrySnapshotModel extends TelemetrySnapshot {
         throttlePositionPercent: throttlePositionPercent,
         mapKpa: mapKpa,
         timestamp: timestamp,
+        isTimestampVerified: isTimestampVerified,
         source: source,
       );
 }

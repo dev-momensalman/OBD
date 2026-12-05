@@ -159,11 +159,14 @@ void main() {
       final parsed = Esp32JsonProtocol.parseDtcsJson(objResponse);
       expect(parsed.length, 3);
       expect(parsed[0].severity, DtcSeverity.warning);
+      expect(parsed[0].urgency, DtcUrgency.serviceSoon);
       expect(parsed[1].severity, DtcSeverity.critical);
+      expect(parsed[1].urgency, DtcUrgency.immediateStop);
       expect(parsed[2].severity, DtcSeverity.unknown);
+      expect(parsed[2].urgency, DtcUrgency.unknown);
     });
 
-    test('MeasuredEvidenceModel and TelemetrySnapshotModel parse null and invalid types safely', () {
+    test('MeasuredEvidenceModel and TelemetrySnapshotModel reject fake DateTime.now on invalid/missing timestamps', () {
       final ev = MeasuredEvidenceModel.fromJson({
         'detectedDtcs': ['P0301', null],
         'coolantTempC': null,
@@ -175,6 +178,8 @@ void main() {
       expect(ev.coolantTempC, isNull);
       expect(ev.batteryVoltage, 13.9);
       expect(ev.engineRpm, isNull);
+      expect(ev.isTimestampVerified, isFalse);
+      expect(ev.measuredAt.year, 1970);
 
       final ts = TelemetrySnapshotModel.fromJson({
         'engineRpm': null,
@@ -182,6 +187,8 @@ void main() {
       });
       expect(ts.engineRpm, isNull);
       expect(ts.coolantTempC, isNull);
+      expect(ts.isTimestampVerified, isFalse);
+      expect(ts.timestamp.year, 1970);
     });
   });
 
@@ -200,7 +207,7 @@ void main() {
       expect(coordinator.hasPendingCommand, isFalse);
     });
 
-    test('rejects mismatched or cmd-less frames and only completes matching request', () async {
+    test('enforces mandatory cmd, req_id, and ok:true matching', () async {
       final coordinator = BleCommandCoordinator();
 
       final future = coordinator.send(
@@ -209,11 +216,20 @@ void main() {
         writeBytes: (_) async {
           scheduleMicrotask(() {
             expect(coordinator.handleIncomingFrame({'ok': true}), isFalse);
-            expect(coordinator.handleIncomingFrame({'cmd': 'status', 'ok': true}), isFalse);
+            expect(
+              coordinator.handleIncomingFrame({'cmd': 'status', 'req_id': 1, 'ok': true}),
+              isFalse,
+            );
+            // Reject missing req_id even if cmd & ok match
+            expect(
+              coordinator.handleIncomingFrame({'cmd': 'read_dtcs', 'ok': true}),
+              isFalse,
+            );
             expect(
               coordinator.handleIncomingFrame({
                 'cmd': 'read_dtcs',
                 'req_id': 999,
+                'ok': true,
                 'dtcs': <String>[],
               }),
               isFalse,
@@ -233,6 +249,25 @@ void main() {
 
       final resp = await future;
       expect(resp['dtcs'], const ['P0301']);
+    });
+
+    test('fails with ObdProtocolException when response omits ok:true', () async {
+      final coordinator = BleCommandCoordinator();
+
+      final future = coordinator.send(
+        cmd: 'status',
+        timeout: const Duration(seconds: 2),
+        writeBytes: (_) async {
+          scheduleMicrotask(() {
+            expect(
+              coordinator.handleIncomingFrame({'cmd': 'status', 'req_id': 1}),
+              isTrue,
+            );
+          });
+        },
+      );
+
+      await expectLater(future, throwsA(isA<ObdProtocolException>()));
     });
 
     test('serializes concurrent commands in strict FIFO order without clobbering', () async {

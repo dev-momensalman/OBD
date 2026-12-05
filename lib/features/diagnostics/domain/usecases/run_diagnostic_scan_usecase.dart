@@ -13,7 +13,8 @@ import '../repositories/i_obd_repository.dart';
 import '../services/rule_engine.dart';
 
 /// Orchestrates vehicle fault scan, deterministic [RuleEngine] checks,
-/// evidence completeness gating, optional remote AI enrichment, and safety metadata.
+/// strict evidence completeness evaluation (independent of DTC presence),
+/// optional remote AI enrichment, and epistemic safety metadata.
 class RunDiagnosticScanUseCase {
   static const Duration maxLiveTelemetryStaleness = Duration(seconds: 10);
 
@@ -69,15 +70,19 @@ class RunDiagnosticScanUseCase {
         ruleViolations.any((v) => v.severity == DtcSeverity.warning);
     final hasCriticalDtc =
         dtcs.any((d) => d.severity == DtcSeverity.critical);
-    final hasSufficientEvidence = RuleEngine.hasSufficientEvidence(evidence);
-    final isInsufficientWithoutFaults =
-        dtcs.isEmpty && ruleViolations.isEmpty && !hasSufficientEvidence;
+
+    // Decoupled strictly from DTC / violation presence
+    final evidenceLevel = RuleEngine.evaluateEvidenceLevel(evidence);
+    final hasSufficientEvidence =
+        evidenceLevel != EvidenceLevel.insufficient;
+    final hasFaultsOrViolations =
+        dtcs.isNotEmpty || ruleViolations.isNotEmpty;
 
     var overallSeverity = (hasCriticalRule || hasCriticalDtc)
         ? DtcSeverity.critical
         : (hasWarningRule || dtcs.isNotEmpty)
             ? DtcSeverity.warning
-            : (isInsufficientWithoutFaults
+            : (!hasSufficientEvidence
                 ? DtcSeverity.unknown
                 : DtcSeverity.healthy);
 
@@ -88,7 +93,9 @@ class RunDiagnosticScanUseCase {
     );
 
     final freshSamples = _filterFreshSamples(recentSamples, evidence.measuredAt);
-    final aiResult = isInsufficientWithoutFaults
+    final skipAiForEmptyBlindScan =
+        !hasFaultsOrViolations && !hasSufficientEvidence;
+    final aiResult = skipAiForEmptyBlindScan
         ? null
         : await _tryAnalyzeRemotely(
             dtcs: dtcs,
@@ -105,17 +112,30 @@ class RunDiagnosticScanUseCase {
         ? aiResult.rankedCauses
         : const <RankedCause>[];
 
-    final explanation = isInsufficientWithoutFaults
-        ? _insufficientEvidenceExplanation(arabic: arabic)
-        : ((aiResult != null && aiResult.summary.isNotEmpty)
-            ? aiResult.summary
-            : _offlineExplanation(
-                dtcs: dtcs,
-                violations: ruleViolations,
-                arabic: arabic,
-              ));
+    final insufficientNotice = _insufficientTelemetryNotice(
+      evidence: evidence,
+      evidenceLevel: evidenceLevel,
+      hasFaults: hasFaultsOrViolations,
+      arabic: arabic,
+    );
 
-    final nextSteps = isInsufficientWithoutFaults
+    final String explanation;
+    if (skipAiForEmptyBlindScan) {
+      explanation = _insufficientEvidenceExplanation(arabic: arabic);
+    } else {
+      final baseText = (aiResult != null && aiResult.summary.isNotEmpty)
+          ? aiResult.summary
+          : _offlineExplanation(
+              dtcs: dtcs,
+              violations: ruleViolations,
+              arabic: arabic,
+            );
+      explanation = insufficientNotice != null
+          ? '$baseText\n\n$insufficientNotice'
+          : baseText;
+    }
+
+    final nextSteps = skipAiForEmptyBlindScan
         ? _insufficientEvidenceNextSteps(arabic: arabic)
         : ((aiResult != null && aiResult.nextSteps.isNotEmpty)
             ? aiResult.nextSteps
@@ -125,7 +145,7 @@ class RunDiagnosticScanUseCase {
                 arabic: arabic,
               ));
 
-    final diagnosisSource = isInsufficientWithoutFaults
+    final diagnosisSource = skipAiForEmptyBlindScan
         ? (arabic
             ? 'بيانات الحساسات غير كافية — يلزم إعادة القراءة'
             : 'Insufficient Telemetry Evidence — Re-scan Required')
@@ -136,6 +156,22 @@ class RunDiagnosticScanUseCase {
             : (arabic
                 ? 'فحص محلي بدون إنترنت (أكواد ECU + محرك القواعد)'
                 : 'Offline ECU Scan (DTCs + RuleEngine Only)'));
+
+    final rawSafetyWarning = aiResult?.safetyWarning ??
+        (ruleViolations.isNotEmpty ? ruleViolations.first.description : null);
+    final effectiveSafetyWarning = insufficientNotice != null && !skipAiForEmptyBlindScan
+        ? (rawSafetyWarning != null
+            ? '$rawSafetyWarning\n$insufficientNotice'
+            : insufficientNotice)
+        : rawSafetyWarning;
+
+    final limitations = _composeLimitations(
+      aiLimitations: aiResult?.limitations,
+      evidenceLevel: evidenceLevel,
+      presentCoreCount: RuleEngine.countPresentCoreSensors(evidence),
+      isTimestampVerified: evidence.isTimestampVerified,
+      arabic: arabic,
+    );
 
     return Success(DiagnosticReport(
       id: 'rpt_${DateTime.now().millisecondsSinceEpoch}',
@@ -148,16 +184,58 @@ class RunDiagnosticScanUseCase {
       rankedCauses: rankedCauses,
       recommendedNextAction: nextSteps.first,
       nextSteps: nextSteps,
-      safetyWarning: aiResult?.safetyWarning ??
-          (ruleViolations.isNotEmpty ? ruleViolations.first.description : null),
-      modelLimitations: aiResult?.limitations,
+      safetyWarning: effectiveSafetyWarning,
+      modelLimitations: limitations,
       diagnosisSource: diagnosisSource,
       isAiAvailable: isAiAvailable,
-      hasSufficientEvidence: !isInsufficientWithoutFaults,
-      confidenceScore: aiResult?.confidenceScore,
+      hasSufficientEvidence: hasSufficientEvidence,
+      confidenceScore: !hasSufficientEvidence
+          ? null
+          : aiResult?.confidenceScore,
       minCostUsd: aiResult?.minCostUsd,
       maxCostUsd: aiResult?.maxCostUsd,
     ));
+  }
+
+  static String? _composeLimitations({
+    required String? aiLimitations,
+    required EvidenceLevel evidenceLevel,
+    required int presentCoreCount,
+    required bool isTimestampVerified,
+    required bool arabic,
+  }) {
+    final notes = <String>[
+      if (aiLimitations != null && aiLimitations.isNotEmpty) aiLimitations,
+      if (evidenceLevel == EvidenceLevel.insufficient)
+        (arabic
+            ? 'تم رصد $presentCoreCount من أصل 5 قراءات أساسية فقط؛ مؤشر الصحة ونسبة الثقة متوقفة حتى اكتمال قراءات الحساسات.'
+            : 'Only $presentCoreCount/5 core telemetry sensors available; numeric Health Score and confidence are withheld due to incomplete sensor evidence.')
+      else if (evidenceLevel == EvidenceLevel.partial)
+        (arabic
+            ? 'بيانات الحساسات جزئية ($presentCoreCount/5) — قد تتغير الدقة عند توفر كافة القراءات.'
+            : 'Partial telemetry coverage ($presentCoreCount/5 core channels available).'),
+      if (!isTimestampVerified)
+        (arabic
+            ? 'طابع الوقت الخاص بقراءة الحساسات غير موثق.'
+            : 'Sensor measurement timestamp could not be independently verified.'),
+    ];
+    if (notes.isEmpty) return null;
+    return notes.join(' ');
+  }
+
+  static String? _insufficientTelemetryNotice({
+    required MeasuredEvidence evidence,
+    required EvidenceLevel evidenceLevel,
+    required bool hasFaults,
+    required bool arabic,
+  }) {
+    if (evidenceLevel != EvidenceLevel.insufficient || !hasFaults) {
+      return null;
+    }
+    final count = RuleEngine.countPresentCoreSensors(evidence);
+    return arabic
+        ? 'تنبيه نقص القياسات: تم رصد أكواد أعطال، لكن قراءات الحساسات المتاحة غير كافية ($count/5)، لذا لم يتم إصدار مؤشر صحة رقمي.'
+        : 'Telemetry Insufficiency Notice: Fault code(s) were recorded, but live sensor telemetry is insufficient ($count/5 core channels), so Health Score and diagnostic confidence are withheld.';
   }
 
   static List<TelemetrySnapshot> _filterFreshSamples(
@@ -168,8 +246,9 @@ class RunDiagnosticScanUseCase {
     return samples
         .where(
           (s) =>
+              s.isTimestampVerified &&
               referenceTime.difference(s.timestamp) <=
-              const Duration(minutes: 2),
+                  const Duration(minutes: 2),
         )
         .toList(growable: false);
   }
@@ -178,8 +257,9 @@ class RunDiagnosticScanUseCase {
     MeasuredEvidence base,
     TelemetrySnapshot? live,
   ) {
-    if (live == null) return base;
-    if (base.measuredAt.difference(live.timestamp) > maxLiveTelemetryStaleness) {
+    if (live == null || !live.isTimestampVerified) return base;
+    if (base.isTimestampVerified &&
+        base.measuredAt.difference(live.timestamp) > maxLiveTelemetryStaleness) {
       return base;
     }
     return MeasuredEvidence(
@@ -193,9 +273,10 @@ class RunDiagnosticScanUseCase {
           live.shortTermFuelTrimPercent ?? base.shortTermFuelTrimPercent,
       longTermFuelTrimPercent:
           live.longTermFuelTrimPercent ?? base.longTermFuelTrimPercent,
-      measuredAt: live.timestamp.isAfter(base.measuredAt)
+      measuredAt: (!base.isTimestampVerified || live.timestamp.isAfter(base.measuredAt))
           ? live.timestamp
           : base.measuredAt,
+      isTimestampVerified: base.isTimestampVerified || live.isTimestampVerified,
     );
   }
 
@@ -275,6 +356,7 @@ class RunDiagnosticScanUseCase {
             system: arSystems[d.system] ?? d.system,
             description: arDescriptions[d.code] ?? d.description,
             severity: d.severity,
+            urgency: d.urgency,
           ),
         )
         .toList();

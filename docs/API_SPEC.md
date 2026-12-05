@@ -19,8 +19,8 @@ Unlike legacy raw AT-over-FFF0 firmwares, the ESP32 OBD-II adapter exposes a Nor
 `connect` • `disconnect` • `status` • `read_dtcs` • `clear_dtcs` • `live_start` • `live_stop` • `diagnose` • `config_get` • `config_set` • `restart`
 
 ```json
-// Request Example (FFE3 Write, terminated by '\n')
-{"cmd":"live_start","interval_ms":200}
+// Request Example (FFE3 Write, terminated by '\n') — mandatory req_id + 10Hz interval (100ms)
+{"cmd":"live_start","req_id":1,"interval_ms":100}
 
 // Live Telemetry Push (FFE1 Notify, terminated by '\n')
 {
@@ -36,8 +36,8 @@ Unlike legacy raw AT-over-FFF0 firmwares, the ESP32 OBD-II adapter exposes a Nor
   "ltft_b1": 2.4
 }
 
-// DTC Read Response (FFE3 Notify)
-{"cmd":"read_dtcs","ok":true,"dtcs":[{"code":"P0301","status":"stored","description":"Cylinder 1 Misfire Detected"}]}
+// DTC Read Response (FFE3 Notify — requires matching cmd, req_id, and ok:true)
+{"cmd":"read_dtcs","req_id":2,"ok":true,"dtcs":[{"code":"P0301","status":"stored","description":"Cylinder 1 Misfire Detected"}]}
 ```
 
 > **Simulator Scenarios Mapping:** When running without physical hardware, `MockObdDataSource` models these same `telemetry` & `dtcs` payloads and aligns presets with `/api/scenarios`.

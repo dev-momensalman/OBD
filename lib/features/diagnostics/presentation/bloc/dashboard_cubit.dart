@@ -11,7 +11,7 @@ import 'package:obd_vision/features/diagnostics/domain/usecases/run_diagnostic_s
 import 'dashboard_state.dart';
 
 class DashboardCubit extends Cubit<DashboardState> {
-  static const int _maxSampleWindow = 10;
+  static const int _maxSampleWindow = 60;
 
   final IObdRepository _obdRepository;
   final RunDiagnosticScanUseCase _runDiagnosticScanUseCase;

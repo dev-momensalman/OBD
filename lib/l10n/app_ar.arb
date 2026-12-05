@@ -425,5 +425,8 @@
   "scanningBleTitle": "جاري البحث عن أجهزة البلوتوث...",
   "noBleAdaptersFound": "لم يتم العثور على قطعة ESP32 OBD-II قريبة. تأكد من تشغيل البلوتوث وإشعال السيارة.",
   "connectedEsp32Msg": "تم الاتصال بجهاز ESP32 OBD-II بنجاح",
-  "switchedToSimulatorMsg": "تم التبديل إلى وضع المحاكي"
+  "switchedToSimulatorMsg": "تم التبديل إلى وضع المحاكي",
+  "bookingLocalSavedHeading": "تم حفظ طلب الحجز محلياً",
+  "bookingLocalSyncBadge": "محفوظ محلياً · بانتظار المزامنة مع السيرفر",
+  "bookingLocalSyncNotice": "هذا الطلب محفوظ على جهازك فقط لحين ربط واجهة الحجوزات الخلفية، ولم يتم تأكيده من السيرفر بعد."
 }

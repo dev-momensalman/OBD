@@ -90,5 +90,53 @@ void main() {
         expect(arabicRegex.hasMatch(v.description), isFalse);
       }
     });
+    test('evaluateEvidenceLevel and health score reject insufficient sensor sets even when DTCs exist', () {
+      final insufficient = MeasuredEvidence(
+        detectedDtcs: const ['P0301'],
+        coolantTempC: 92.0,
+        measuredAt: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+      expect(RuleEngine.evaluateEvidenceLevel(insufficient), EvidenceLevel.insufficient);
+      expect(
+        engine.computeEvidenceBasedHealthScore(
+          evidence: insufficient,
+          dtcs: const [
+            DtcFault(
+              code: 'P0301',
+              system: 'Powertrain',
+              description: 'Misfire',
+              severity: DtcSeverity.warning,
+            ),
+          ],
+          violations: const [],
+        ),
+        isNull,
+      );
+
+      final complete = MeasuredEvidence(
+        detectedDtcs: const ['P0301'],
+        coolantTempC: 118.0,
+        batteryVoltage: 14.0,
+        engineRpm: 2500,
+        vehicleSpeedKmH: 60,
+        measuredAt: DateTime(2026),
+      );
+      expect(RuleEngine.evaluateEvidenceLevel(complete), EvidenceLevel.complete);
+      final violations = engine.evaluate(complete);
+      final score = engine.computeEvidenceBasedHealthScore(
+        evidence: complete,
+        dtcs: const [
+          DtcFault(
+            code: 'P0217',
+            system: 'Cooling System',
+            description: 'Overheat',
+            severity: DtcSeverity.critical,
+          ),
+        ],
+        violations: violations,
+      );
+      // 100 - 45 (critical rule) - 30 (critical DTC) = 25
+      expect(score, 25);
+    });
   });
 }

@@ -235,6 +235,7 @@ void main() {
       expect(first['load'], 26.0);
       expect(first['rpm'], 780.0);
       expect(first['voltage'], 11.9);
+      expect(first['timestamp'], isA<String>());
       expect(first.containsKey('coolant_c'), isFalse);
       expect(first.containsKey('engine_load'), isFalse);
       expect(capturedData!.containsKey('displacement_liters'), isFalse);

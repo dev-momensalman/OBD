@@ -127,8 +127,10 @@ class AppRouter {
           return BookingConfirmPage(
             center: args?['center'] as ServiceCenterEntity?,
             schedule: args?['schedule'] as String?,
+            refNumber: args?['refNumber'] as String?,
             vehicleName: args?['vehicleName'] as String?,
             vehiclePlate: args?['vehiclePlate'] as String?,
+            isSyncedToServer: args?['isSyncedToServer'] as bool? ?? false,
           );
         },
 

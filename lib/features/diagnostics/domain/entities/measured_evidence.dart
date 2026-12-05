@@ -10,6 +10,7 @@ class MeasuredEvidence extends Equatable {
   final double? shortTermFuelTrimPercent;
   final double? longTermFuelTrimPercent;
   final DateTime measuredAt;
+  final bool isTimestampVerified;
 
   const MeasuredEvidence({
     required this.detectedDtcs,
@@ -21,6 +22,7 @@ class MeasuredEvidence extends Equatable {
     this.shortTermFuelTrimPercent,
     this.longTermFuelTrimPercent,
     required this.measuredAt,
+    this.isTimestampVerified = true,
   });
 
   @override
@@ -34,5 +36,6 @@ class MeasuredEvidence extends Equatable {
         shortTermFuelTrimPercent,
         longTermFuelTrimPercent,
         measuredAt,
+        isTimestampVerified,
       ];
 }

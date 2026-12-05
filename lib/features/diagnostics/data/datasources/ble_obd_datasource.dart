@@ -107,38 +107,38 @@ class Esp32JsonProtocol {
 
   static const Set<String> _telemetryFrameTypes = {'live_data', 'telemetry', 'status'};
 
-  static const Map<String, DtcSeverity> _knownDtcSeverityCatalog = {
-    // Critical powertrain, thermal, oil pressure & network loss faults
-    'P0217': DtcSeverity.critical, // Engine Coolant Over Temperature
-    'P0218': DtcSeverity.critical, // Transmission Fluid Over Temperature
-    'P0219': DtcSeverity.critical, // Engine Overspeed Condition
-    'P0300': DtcSeverity.critical, // Random/Multiple Cylinder Misfire
-    'P0524': DtcSeverity.critical, // Engine Oil Pressure Too Low
-    'P0562': DtcSeverity.critical, // System Voltage Low
-    'U0100': DtcSeverity.critical, // Lost Communication With ECM/PCM
-    'U0101': DtcSeverity.critical, // Lost Communication With TCM
+  static const Map<String, (DtcSeverity, DtcUrgency)> _knownDtcCatalog = {
+    // Immediate stop / safety critical faults
+    'P0217': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'P0218': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'P0219': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'P0300': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'P0524': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'P0562': (DtcSeverity.critical, DtcUrgency.serviceSoon),
+    'U0100': (DtcSeverity.critical, DtcUrgency.immediateStop),
+    'U0101': (DtcSeverity.critical, DtcUrgency.immediateStop),
     // Warning drivetrain, fuel, ignition & emission faults
-    'P0101': DtcSeverity.warning,
-    'P0113': DtcSeverity.warning,
-    'P0128': DtcSeverity.warning,
-    'P0133': DtcSeverity.warning,
-    'P0171': DtcSeverity.warning,
-    'P0172': DtcSeverity.warning,
-    'P0174': DtcSeverity.warning,
-    'P0175': DtcSeverity.warning,
-    'P0301': DtcSeverity.warning,
-    'P0302': DtcSeverity.warning,
-    'P0303': DtcSeverity.warning,
-    'P0304': DtcSeverity.warning,
-    'P0305': DtcSeverity.warning,
-    'P0306': DtcSeverity.warning,
-    'P0401': DtcSeverity.warning,
-    'P0420': DtcSeverity.warning,
-    'P0500': DtcSeverity.warning,
-    'P0505': DtcSeverity.warning,
-    // Minor / info emissions faults
-    'P0442': DtcSeverity.info, // EVAP Small Leak
-    'P0456': DtcSeverity.info, // EVAP Very Small Leak
+    'P0101': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0113': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0128': (DtcSeverity.warning, DtcUrgency.routineInspection),
+    'P0133': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0171': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0172': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0174': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0175': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0301': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0302': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0303': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0304': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0305': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0306': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0401': (DtcSeverity.warning, DtcUrgency.routineInspection),
+    'P0420': (DtcSeverity.warning, DtcUrgency.routineInspection),
+    'P0500': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    'P0505': (DtcSeverity.warning, DtcUrgency.serviceSoon),
+    // Minor / informational faults
+    'P0442': (DtcSeverity.info, DtcUrgency.routineInspection),
+    'P0456': (DtcSeverity.info, DtcUrgency.routineInspection),
   };
 
   /// Parses a telemetry JSON frame when valid numeric sensor readings exist.
@@ -175,6 +175,9 @@ class Esp32JsonProtocol {
 
     if (!hasAnyReading) return null;
 
+    final rawTs = json['timestamp'];
+    final parsedTs = rawTs is String ? DateTime.tryParse(rawTs.trim()) : null;
+
     return TelemetrySnapshotModel(
       engineRpm: rpm,
       vehicleSpeedKmH: speed,
@@ -185,7 +188,8 @@ class Esp32JsonProtocol {
       longTermFuelTrimPercent: ltft,
       throttlePositionPercent: throttle,
       mapKpa: mapKpa,
-      timestamp: DateTime.now(),
+      timestamp: parsedTs ?? DateTime.now(),
+      isTimestampVerified: true,
       source: TelemetrySource.physicalBle,
     );
   }
@@ -216,25 +220,36 @@ class Esp32JsonProtocol {
     for (final entry in raw) {
       if (entry is String && entry.trim().isNotEmpty) {
         final code = entry.trim().toUpperCase();
+        final (sev, urg) = _lookupDtcClassification(code);
         parsed.add(
           DtcFaultModel(
             code: code,
             system: _inferSystemFromCode(code),
             description: 'Stored ECU fault code $code',
-            severity: _inferSeverityFromCode(code),
+            severity: sev,
+            urgency: urg,
           ),
         );
       } else if (entry is Map) {
         final map = Map<String, dynamic>.from(entry);
         final code = (map['code'] ?? '').toString().trim().toUpperCase();
         if (code.isEmpty) continue;
+        final (catalogSev, catalogUrg) = _lookupDtcClassification(code);
         final severityStr =
             (map['severity'] ?? '').toString().toLowerCase().trim();
         final severity = switch (severityStr) {
           'critical' || 'high' => DtcSeverity.critical,
           'warning' || 'medium' => DtcSeverity.warning,
           'info' || 'low' => DtcSeverity.info,
-          _ => _inferSeverityFromCode(code),
+          _ => catalogSev,
+        };
+        final urgencyStr =
+            (map['urgency'] ?? '').toString().toLowerCase().trim();
+        final urgency = switch (urgencyStr) {
+          'immediate' || 'immediate_stop' => DtcUrgency.immediateStop,
+          'service_soon' || 'soon' => DtcUrgency.serviceSoon,
+          'routine' || 'routine_inspection' => DtcUrgency.routineInspection,
+          _ => catalogUrg,
         };
         parsed.add(
           DtcFaultModel(
@@ -246,6 +261,7 @@ class Esp32JsonProtocol {
                 ? map['description'] as String
                 : 'Stored ECU fault code $code',
             severity: severity,
+            urgency: urgency,
           ),
         );
       }
@@ -259,6 +275,8 @@ class Esp32JsonProtocol {
   ) {
     final stft = json['stft_b1'] ?? json['stft'];
     final ltft = json['ltft_b1'] ?? json['ltft'];
+    final rawTs = json['measured_at'] ?? json['timestamp'];
+    final parsedTs = rawTs is String ? DateTime.tryParse(rawTs.trim()) : null;
     return MeasuredEvidenceModel(
       detectedDtcs: detectedDtcs,
       coolantTempC: _numOrNullable(
@@ -270,7 +288,8 @@ class Esp32JsonProtocol {
       engineLoadPercent: _numOrNullable(json['engine_load'] ?? json['load']),
       shortTermFuelTrimPercent: _numOrNullable(stft),
       longTermFuelTrimPercent: _numOrNullable(ltft),
-      measuredAt: DateTime.now(),
+      measuredAt: parsedTs ?? DateTime.now(),
+      isTimestampVerified: true,
     );
   }
 
@@ -302,13 +321,14 @@ class Esp32JsonProtocol {
     return 'Powertrain';
   }
 
-  static DtcSeverity _inferSeverityFromCode(String code) {
-    return _knownDtcSeverityCatalog[code] ?? DtcSeverity.unknown;
+  static (DtcSeverity, DtcUrgency) _lookupDtcClassification(String code) {
+    return _knownDtcCatalog[code] ??
+        (DtcSeverity.unknown, DtcUrgency.unknown);
   }
 }
 
-/// Serializes BLE command requests, enforces strict response matching,
-/// fails timed-out operations explicitly, and aborts pending commands on disconnect.
+/// Serializes BLE command requests, enforces mandatory `cmd` + `req_id` + `ok: true`
+/// validation per protocol contract, fails timed-out calls cleanly, and aborts on disconnect.
 class BleCommandCoordinator {
   Future<void> _queueTail = Future<void>.value();
   Completer<Map<String, dynamic>>? _pendingCompleter;
@@ -365,12 +385,16 @@ class BleCommandCoordinator {
     return completer.future;
   }
 
-  /// Validates an incoming CMD frame against the currently active request.
-  /// Returns `true` when matched and completed, `false` when ignored.
+  /// Strictly validates `cmd`, `req_id`, and `ok == true` before resolving.
+  /// Returns `true` when matched against the active command, `false` if ignored.
   bool handleIncomingFrame(Map<String, dynamic> frame) {
     final inFlight = _pendingCompleter;
     final expectedCmd = _pendingCmdName;
-    if (inFlight == null || inFlight.isCompleted || expectedCmd == null) {
+    final expectedReqId = _pendingReqId;
+    if (inFlight == null ||
+        inFlight.isCompleted ||
+        expectedCmd == null ||
+        expectedReqId == null) {
       return false;
     }
 
@@ -380,13 +404,23 @@ class BleCommandCoordinator {
     }
 
     final respReqId = frame['req_id'];
-    if (respReqId is int && _pendingReqId != null && respReqId != _pendingReqId) {
+    if (respReqId is! int || respReqId != expectedReqId) {
       return false;
     }
 
-    if (frame['ok'] == false) {
-      final msg = frame['error']?.toString() ?? 'ESP32 command "$expectedCmd" failed';
+    final ok = frame['ok'];
+    if (ok == false) {
+      final msg = frame['error']?.toString() ??
+          'ESP32 command "$expectedCmd" rejected by adapter';
       inFlight.completeError(ObdProtocolException(msg));
+      return true;
+    }
+    if (ok != true) {
+      inFlight.completeError(
+        ObdProtocolException(
+          'Missing or invalid ok acknowledgement for command "$expectedCmd"',
+        ),
+      );
       return true;
     }
 
@@ -409,6 +443,7 @@ class BleCommandCoordinator {
 /// (`FFE1` TX Notify, `FFE2` RX Write, `FFE3` CMD Write+Notify).
 class BleObdDataSource {
   static const Duration defaultMaxTelemetryAge = Duration(seconds: 5);
+  static const int defaultLiveIntervalMs = 100; // 10 Hz per PRD F-006
 
   final Duration maxTelemetryAge;
   final _telemetryController =
@@ -422,7 +457,6 @@ class BleObdDataSource {
   ConnectionStatus _status = ConnectionStatus.disconnected;
   BluetoothDevice? _device;
   BluetoothCharacteristic? _txChar;
-  BluetoothCharacteristic? _rxChar;
   BluetoothCharacteristic? _cmdChar;
   StreamSubscription<List<int>>? _txSub;
   StreamSubscription<List<int>>? _cmdSub;
@@ -582,16 +616,14 @@ class BleObdDataSource {
         final u = ch.uuid.str.toLowerCase();
         if (u == ObdConstants.esp32TxNotifyUuid || u.contains('ffe1')) {
           _txChar = ch;
-        } else if (u == ObdConstants.esp32RxWriteUuid || u.contains('ffe2')) {
-          _rxChar = ch;
         } else if (u == ObdConstants.esp32CmdUuid || u.contains('ffe3')) {
           _cmdChar = ch;
         }
       }
 
-      if (_txChar == null || (_cmdChar == null && _rxChar == null)) {
+      if (_txChar == null || _cmdChar == null) {
         throw const ObdProtocolException(
-          'ESP32 BLE service 0000FFE0 missing required TX/CMD characteristics (FFE1 + FFE3/FFE2)',
+          'ESP32 BLE service 0000FFE0 missing required FFE1 (TX Notify) or FFE3 (CMD Write+Notify) characteristic',
         );
       }
 
@@ -599,16 +631,14 @@ class BleObdDataSource {
       await _txSub?.cancel();
       _txSub = _txChar!.onValueReceived.listen(_handleTxBytes);
 
-      if (_cmdChar != null) {
-        await _cmdChar!.setNotifyValue(true);
-        await _cmdSub?.cancel();
-        _cmdSub = _cmdChar!.onValueReceived.listen(_handleCmdBytes);
-      }
+      await _cmdChar!.setNotifyValue(true);
+      await _cmdSub?.cancel();
+      _cmdSub = _cmdChar!.onValueReceived.listen(_handleCmdBytes);
 
       await sendCommand(ObdConstants.bleCmdConnect);
       await sendCommand(
         ObdConstants.bleCmdLiveStart,
-        params: const {'interval_ms': 200},
+        params: const {'interval_ms': defaultLiveIntervalMs},
       );
       _emitStatus(ConnectionStatus.connected);
     } catch (e) {
@@ -644,10 +674,10 @@ class BleObdDataSource {
     Map<String, dynamic>? params,
     Duration timeout = const Duration(seconds: 4),
   }) async {
-    final writeChar = _cmdChar ?? _rxChar;
-    if (writeChar == null) {
+    final cmdChar = _cmdChar;
+    if (cmdChar == null) {
       throw const BleDisconnectedException(
-        'ESP32 BLE command characteristic (FFE3/FFE2) unavailable',
+        'ESP32 BLE command characteristic (FFE3) unavailable',
       );
     }
 
@@ -655,7 +685,7 @@ class BleObdDataSource {
       cmd: cmd,
       params: params,
       timeout: timeout,
-      writeBytes: (bytes) => writeChar.write(bytes, withoutResponse: false),
+      writeBytes: (bytes) => cmdChar.write(bytes, withoutResponse: false),
     );
   }
 
@@ -667,6 +697,7 @@ class BleObdDataSource {
   bool _isLatestTelemetryFresh() {
     final latest = _latestTelemetry;
     if (latest == null) return false;
+    if (!latest.isTimestampVerified) return false;
     if (_status != ConnectionStatus.connected) return false;
     if (_latestTelemetryGeneration != _connectionGeneration) return false;
     return DateTime.now().difference(latest.timestamp) <= maxTelemetryAge;
@@ -711,7 +742,8 @@ class BleObdDataSource {
 
     return MeasuredEvidenceModel(
       detectedDtcs: detectedDtcs,
-      measuredAt: DateTime.now(),
+      measuredAt: MeasuredEvidenceModel.unverifiedEpoch,
+      isTimestampVerified: false,
     );
   }
 
@@ -742,7 +774,6 @@ class BleObdDataSource {
     _txParser.clear();
     _cmdParser.clear();
     _txChar = null;
-    _rxChar = null;
     _cmdChar = null;
 
     try {

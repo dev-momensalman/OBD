@@ -14,6 +14,7 @@ class BookingConfirmPage extends StatelessWidget {
   final String? refNumber;
   final String? vehicleName;
   final String? vehiclePlate;
+  final bool isSyncedToServer;
 
   const BookingConfirmPage({
     super.key,
@@ -22,6 +23,7 @@ class BookingConfirmPage extends StatelessWidget {
     this.refNumber,
     this.vehicleName,
     this.vehiclePlate,
+    this.isSyncedToServer = false,
   });
 
   @override
@@ -38,10 +40,16 @@ class BookingConfirmPage extends StatelessWidget {
           tags: ['Engine', 'Electrical'],
         );
 
-    final displaySchedule = schedule ?? 'Thu, Dec 21 · 10:00 AM';
-    final displayRef = refNumber ?? 'Ref #AN-20481';
-    final displayVehicle = vehicleName ?? (context.isArabic ? 'تويوتا كورولا 2018' : 'Toyota Corolla 2018');
-    final displayPlate = vehiclePlate ?? '4821 KSA';
+    final displaySchedule = schedule ?? '--';
+    final displayRef = refNumber ?? 'LOCAL-DRAFT';
+    final displayVehicle =
+        (vehicleName != null && vehicleName!.trim().isNotEmpty)
+            ? vehicleName!
+            : '--';
+    final displayPlate =
+        (vehiclePlate != null && vehiclePlate!.trim().isNotEmpty)
+            ? vehiclePlate!
+            : '--';
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -133,15 +141,53 @@ class BookingConfirmPage extends StatelessWidget {
 
                   // Heading
                   Text(
-                    context.l10n.bookingConfirmedHeading,
+                    isSyncedToServer
+                        ? context.l10n.bookingConfirmedHeading
+                        : context.l10n.bookingLocalSavedHeading,
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.inter(
-                      fontSize: 24,
+                      fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      letterSpacing: -0.6,
+                      letterSpacing: -0.5,
                       color: const Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(height: 8),
+                  if (!isSyncedToServer) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            context.l10n.bookingLocalSyncBadge,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF92400E),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.l10n.bookingLocalSyncNotice,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: const Color(0xFF78350F),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   // Reference Token Pill
                   Container(

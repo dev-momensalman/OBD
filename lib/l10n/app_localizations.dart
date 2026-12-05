@@ -2401,6 +2401,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Switched to Simulation Mode'**
   String get switchedToSimulatorMsg;
+
+  /// No description provided for @bookingLocalSavedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking Request Saved'**
+  String get bookingLocalSavedHeading;
+
+  /// No description provided for @bookingLocalSyncBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Locally · Pending Server Sync'**
+  String get bookingLocalSyncBadge;
+
+  /// No description provided for @bookingLocalSyncNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on your device only. Final center confirmation will occur once the Workshop Booking API is connected.'**
+  String get bookingLocalSyncNotice;
 }
 
 class _AppLocalizationsDelegate

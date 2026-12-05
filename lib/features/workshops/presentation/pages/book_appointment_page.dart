@@ -348,6 +348,8 @@ class _BookAppointmentPageState extends State<BookAppointmentPage> {
                       final activeVehicleName = activeVehicle?.name;
                       final activeVehiclePlate = activeVehicle?.plateNumber;
                       final schedule = '$selectedDateStr · $_selectedTime';
+                      final localRef =
+                          'LOCAL-${DateTime.now().millisecondsSinceEpoch % 100000}';
                       slOrNull<AppPreferences>()?.setSavedActiveBookingJson(
                         jsonEncode({
                           'centerId': center.id,
@@ -361,7 +363,10 @@ class _BookAppointmentPageState extends State<BookAppointmentPage> {
                           'address': center.address,
                           'phoneNumber': center.phoneNumber,
                           'schedule': schedule,
-                          'vehicleName': activeVehicleName ?? 'Corolla 2018',
+                          'vehicleName': activeVehicleName ?? '',
+                          'vehiclePlate': activeVehiclePlate ?? '',
+                          'refNumber': localRef,
+                          'isSyncedToServer': false,
                         }),
                       );
                       Navigator.of(context).pushNamed(
@@ -369,8 +374,10 @@ class _BookAppointmentPageState extends State<BookAppointmentPage> {
                         arguments: {
                           'center': center,
                           'schedule': schedule,
+                          'refNumber': localRef,
                           'vehicleName': activeVehicleName,
                           'vehiclePlate': activeVehiclePlate,
+                          'isSyncedToServer': false,
                         },
                       );
                     },

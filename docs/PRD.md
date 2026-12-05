@@ -25,9 +25,10 @@ To empower everyday vehicle owners with aerospace-grade telemetry insights and t
 
 ## 3. Core Functional Features Specification
 
-### F-001: OBD-II Data Acquisition
-- **Description:** Establish wireless BLE/WiFi/SPP communication with ELM327/ESP32 dongle connected to standard OBD-II port.
-- **PIDs Supported:** Engine RPM (010C), Vehicle Speed (010D), Coolant Temperature (0105), Intake Air Temp (010F), MAF Flow Rate (0110), Throttle Position (0111), Fuel Trim Short/Long (0106/0107), Control Module Voltage (0142), Mode 03 Stored DTCs, Mode 07 Pending DTCs, Mode 02 Freeze-Frames.
+### F-001: OBD-II Data Acquisition (Two-Hop ESP32 Architecture per ADR-005)
+- **Description:** Vehicle ECU (CAN Bus / SAE J1979) ➔ **ESP32 Adapter Firmware** ➔ **Mobile App over BLE GATT Service `0000FFE0` Custom JSON** (`FFE1` TX Notify, `FFE3` CMD Write+Notify).
+- **Implemented in App (`live_data` + `read_dtcs`):** Engine RPM, Vehicle Speed, Coolant Temperature, Battery Voltage, Engine Load, Short/Long-Term Fuel Trim, Throttle Position, MAP kPa, Mode 03 Stored DTCs.
+- **Planned / Firmware-Pending:** Mode 07 Pending DTCs, Mode 02 Freeze-Frames, Timing Advance/IAT/MAF over BLE `live_data` JSON (decoders already prepared in `PidDecoder`).
 
 ### F-002: Vehicle Data Processing & Cleaning
 - **Description:** Cleanse raw UART byte responses, handle checksums, parse binary bitmasks for supported PIDs, validate mathematical ranges, detect noise/outliers, and structure data for ingestion.

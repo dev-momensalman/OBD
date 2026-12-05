@@ -1212,4 +1212,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get switchedToSimulatorMsg => 'تم التبديل إلى وضع المحاكي';
+
+  @override
+  String get bookingLocalSavedHeading => 'تم حفظ طلب الحجز محلياً';
+
+  @override
+  String get bookingLocalSyncBadge =>
+      'محفوظ محلياً · بانتظار المزامنة مع السيرفر';
+
+  @override
+  String get bookingLocalSyncNotice =>
+      'هذا الطلب محفوظ على جهازك فقط لحين ربط واجهة الحجوزات الخلفية، ولم يتم تأكيده من السيرفر بعد.';
 }

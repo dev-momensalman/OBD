@@ -234,5 +234,81 @@ void main() {
         expect(staleResult.dataOrNull!.measuredEvidence.engineRpm, isNot(9999));
       },
     );
+    test(
+      'retains detected DTCs while withholding Health Score when sensor evidence is insufficient',
+      () async {
+        final sparseRepo = _SparseTelemetryWithDtcRepository();
+        final sparseUseCase = RunDiagnosticScanUseCase(
+          repository: sparseRepo,
+          ruleEngine: const RuleEngine(),
+        );
+
+        final result = await sparseUseCase();
+        expect(result.isSuccess, isTrue);
+        final report = result.dataOrNull!;
+        expect(report.dtcs.length, 1);
+        expect(report.overallSeverity, DtcSeverity.warning);
+        expect(report.hasSufficientEvidence, isFalse);
+        expect(report.vehicleHealthScore, isNull);
+        expect(report.confidenceScore, isNull);
+        expect(report.safetyWarning, contains('insufficient'));
+        expect(report.modelLimitations, contains('0/5 core telemetry sensors'));
+      },
+    );
   });
+}
+
+class _SparseTelemetryWithDtcRepository implements IObdRepository {
+  @override
+  Stream<ConnectionStatus> get connectionStatusStream => const Stream.empty();
+
+  @override
+  Stream<TelemetrySnapshot> streamLiveTelemetry() => const Stream.empty();
+
+  @override
+  Future<Result<List<DtcFault>, Failure>> scanActiveFaultCodes() async =>
+      const Success([
+        DtcFault(
+          code: 'P0301',
+          system: 'Powertrain',
+          description: 'Cylinder 1 Misfire Detected',
+          severity: DtcSeverity.warning,
+        ),
+      ]);
+
+  @override
+  Future<Result<MeasuredEvidence, Failure>> getMeasuredEvidence(
+    List<String> detectedDtcs,
+  ) async =>
+      Success(
+        MeasuredEvidence(
+          detectedDtcs: detectedDtcs,
+          measuredAt: DateTime.now(),
+        ),
+      );
+
+  @override
+  Future<Result<void, Failure>> toggleConnection({
+    required bool usePhysicalBle,
+  }) async =>
+      const Success(null);
+
+  @override
+  Future<Result<List<BleDiscoveredDevice>, Failure>> scanForBleAdapters() async =>
+      const Success([]);
+
+  @override
+  void setPreferredBleDeviceId(String deviceId) {}
+
+  @override
+  String get activeSimulationScenarioKey => AiScenario.defaultKey;
+
+  @override
+  List<AiScenario> get availableSimulationScenarios => const [];
+
+  @override
+  void setSimulationScenario(String key) {}
+
+  @override
+  Future<void> dispose() async {}
 }

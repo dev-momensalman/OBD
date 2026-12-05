@@ -125,6 +125,8 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
 
     if (samples.isEmpty) {
       final fallbackSample = <String, dynamic>{
+        if (evidence.isTimestampVerified)
+          'timestamp': evidence.measuredAt.toUtc().toIso8601String(),
         if (evidence.engineRpm != null) 'rpm': evidence.engineRpm,
         if (evidence.vehicleSpeedKmH != null) 'speed': evidence.vehicleSpeedKmH,
         if (evidence.coolantTempC != null) 'ect': evidence.coolantTempC,
@@ -136,7 +138,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
         if (evidence.longTermFuelTrimPercent != null)
           'ltft': evidence.longTermFuelTrimPercent,
       };
-      if (fallbackSample.isNotEmpty) {
+      if (fallbackSample.length > (evidence.isTimestampVerified ? 1 : 0)) {
         samples.add(fallbackSample);
       }
     }
@@ -165,7 +167,7 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
   }
 
   static Map<String, dynamic> _snapshotToSampleMap(TelemetrySnapshot s) {
-    return <String, dynamic>{
+    final map = <String, dynamic>{
       if (s.engineRpm != null) 'rpm': s.engineRpm,
       if (s.vehicleSpeedKmH != null) 'speed': s.vehicleSpeedKmH,
       if (s.coolantTempC != null) 'ect': s.coolantTempC,
@@ -177,6 +179,10 @@ class AiDiagnosticRemoteDataSource implements IAiDiagnosticGateway {
         'throttle': s.throttlePositionPercent,
       if (s.mapKpa != null) 'map_kpa': s.mapKpa,
     };
+    if (map.isNotEmpty && s.isTimestampVerified) {
+      map['timestamp'] = s.timestamp.toUtc().toIso8601String();
+    }
+    return map;
   }
 
   @override

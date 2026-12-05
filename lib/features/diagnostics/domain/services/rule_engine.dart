@@ -1,6 +1,8 @@
 import '../entities/dtc_fault.dart';
 import '../entities/measured_evidence.dart';
 
+enum EvidenceLevel { complete, partial, insufficient }
+
 class RuleViolation {
   final String ruleName;
   final String description;
@@ -16,7 +18,8 @@ class RuleViolation {
 }
 
 class RuleEngine {
-  static const int minCoreReadingsForHealthyVerdict = 2;
+  static const int minCoreReadingsForScore = 2;
+  static const int minCoreReadingsForComplete = 4;
 
   const RuleEngine();
 
@@ -31,10 +34,18 @@ class RuleEngine {
     return count;
   }
 
-  /// Evidence completeness gate: prevents declaring a vehicle "Healthy"
-  /// when telemetry readings are missing or unmeasured.
+  /// Classifies telemetry evidence completeness independently of DTC count.
+  static EvidenceLevel evaluateEvidenceLevel(MeasuredEvidence evidence) {
+    final present = countPresentCoreSensors(evidence);
+    if (present >= minCoreReadingsForComplete) return EvidenceLevel.complete;
+    if (present >= minCoreReadingsForScore) return EvidenceLevel.partial;
+    return EvidenceLevel.insufficient;
+  }
+
+  /// Evidence completeness gate: requires at least [minCoreReadingsForScore]
+  /// core sensor channels to consider telemetry baseline minimally sufficient.
   static bool hasSufficientEvidence(MeasuredEvidence evidence) {
-    return countPresentCoreSensors(evidence) >= minCoreReadingsForHealthyVerdict;
+    return countPresentCoreSensors(evidence) >= minCoreReadingsForScore;
   }
 
   /// Evaluates deterministic automotive rules on physical sensor telemetry.
@@ -104,15 +115,19 @@ class RuleEngine {
     return violations;
   }
 
-  /// Transparent deterministic health score derived solely from measured
-  /// rule violations and active DTC counts/severities. Returns `null` when
-  /// neither faults nor sufficient telemetry evidence exist.
+  /// Application heuristic health index (5..100), strictly gated by sensor completeness.
+  ///
+  /// Note: This is an in-app weighted penalty summary derived from triggered
+  /// safety rules and DTC severity counts, NOT an OEM-certified prognostic rating.
+  /// Returns `null` whenever [hasSufficientEvidence] is false, regardless of
+  /// whether DTCs or rule violations were detected, so sparse scans never display
+  /// a misleading aggregate health score.
   int? computeEvidenceBasedHealthScore({
     required MeasuredEvidence evidence,
     required List<DtcFault> dtcs,
     required List<RuleViolation> violations,
   }) {
-    if (dtcs.isEmpty && violations.isEmpty && !hasSufficientEvidence(evidence)) {
+    if (!hasSufficientEvidence(evidence)) {
       return null;
     }
 

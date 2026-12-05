@@ -1223,4 +1223,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get switchedToSimulatorMsg => 'Switched to Simulation Mode';
+
+  @override
+  String get bookingLocalSavedHeading => 'Booking Request Saved';
+
+  @override
+  String get bookingLocalSyncBadge => 'Saved Locally · Pending Server Sync';
+
+  @override
+  String get bookingLocalSyncNotice =>
+      'Saved on your device only. Final center confirmation will occur once the Workshop Booking API is connected.';
 }
