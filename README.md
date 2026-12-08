@@ -1,3 +1,10 @@
+> [!WARNING]
+> **DEMO & PROTOTYPE ONLY — NOT THE FINAL PRODUCT | نسخة تجريبية (Demo) وبروتوتايب فقط وليس المنتج النهائي**
+>
+> This application is currently a **Demo and Working Prototype only** and is **NOT the final production product**. It is intended strictly for demonstration, simulation, and technical evaluation while full backend integration and production hardening remain in progress.
+>
+> **هذا التطبيق عبارة عن ديمو (Demo) ونموذج أولي (Prototype) فقط وليس البرودكت / المنتج النهائي.**
+
 <div align="center">
 
 <img src="assets/images/splash_logo_4x.png" width="260" alt="OBD Vehicle Diagnostics Logo" />
